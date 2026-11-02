@@ -1098,6 +1098,8 @@ int ModApiNetHack::l_nh_get_all_monsters(lua_State *L)
 		set_int(L, "size", m.size);
 		set_int(L, "mux", m.mux);
 		set_int(L, "muy", m.muy);
+		set_int(L, "goalx", m.goalx); // (a pet: what it's after - 0 none)
+		set_int(L, "goaly", m.goaly);
 		set_int(L, "flags", m.flags);
 		set_int(L, "hp", m.hp);
 		set_int(L, "hpmax", m.hpmax);
