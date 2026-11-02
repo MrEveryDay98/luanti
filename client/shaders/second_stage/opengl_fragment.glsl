@@ -28,6 +28,12 @@ uniform vec3 nhvFx;
 // VoxHack retro mode: on, dithering amount, light steps, palette (0 full,
 // 1 VGA, 2 EGA) - game.cpp
 uniform vec4 nhvRetro;
+// its 16-colour sky (game.cpp): the horizon and top colours the sky is drawn
+// in (w: on), and the ones it's dithering into (the top's w: how far, 0..1)
+uniform vec4 nhvRetroSkyHorA;
+uniform vec4 nhvRetroSkyA;
+uniform vec4 nhvRetroSkyHorB;
+uniform vec4 nhvRetroSkyB;
 // VoxHack light per texture pixel (game.cpp): on, its shading and dithering
 // are the world's - no more here
 uniform float nhvTexelLight;
@@ -362,7 +368,25 @@ void main(void)
 		bool dither = nhvRetro.y > 0.0;
 		float t = dither ? 0.5 + (nhvBayer(gl_FragCoord.xy) - 0.5) * clamp(nhvRetro.y, 0.0, 1.0) : 0.5;
 		vec3 c = color.rgb;
-		if (sky && nhvRetro.w > 1.5) {
+		if (sky && nhvRetro.w > 1.5 && nhvRetroSkyHorA.w > 0.0) {
+			// (the game's colours for the time of day: where the sky is
+			// its own colour - between its horizon and its top, not the
+			// sun, the stars or clouds - each pixel is one or the other,
+			// dithered by how high it is; and, as the time changes, the
+			// next colours dithered in)
+			vec3 raw = texture2D(rendered, uv).rgb;
+			vec3 h = nhvRetroSkyHorA.rgb, d = nhvRetroSkyA.rgb - h;
+			float dd = dot(d, d);
+			float p = dd > 0.0001 ? clamp(dot(raw - h, d) / dd, 0.0, 1.0) : 1.0;
+			if (length(raw - (h + d * p)) < 0.035) {
+				bool top = nhvBayer(gl_FragCoord.xy) < p;
+				bool next = nhvBayer(gl_FragCoord.yx + vec2(1.0, 2.0)) < nhvRetroSkyA.w;
+				c = next ? (top ? nhvRetroSkyB.rgb : nhvRetroSkyHorB.rgb)
+					: (top ? nhvRetroSkyA.rgb : nhvRetroSkyHorA.rgb);
+			} else {
+				c = nhvSky16(c, t);
+			}
+		} else if (sky && nhvRetro.w > 1.5) {
 			c = nhvSky16(c, t);
 		} else if (sky) {
 			c = nhvVga(clamp(c + (t - 0.5) * 0.12, 0.0, 1.0));

@@ -151,6 +151,10 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
 	// smooth), palette (0 full, 1 VGA's 256, 2 EGA's 16)
 	CachedPixelShaderSetting<float, 4> m_nhv_retro_pixel{"nhvRetro"};
 	float m_nhv_retro[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+	// its 16-colour sky (second stage): the horizon and top colours drawn,
+	// the ones they're dithering into, and how far (sky.h's NhvRetroSky)
+	CachedPixelShaderSetting<float, 4> m_nhv_rsky_hor_a{"nhvRetroSkyHorA"}, m_nhv_rsky_sky_a{"nhvRetroSkyA"};
+	CachedPixelShaderSetting<float, 4> m_nhv_rsky_hor_b{"nhvRetroSkyHorB"}, m_nhv_rsky_sky_b{"nhvRetroSkyB"};
 	// VoxHack light per texture pixel (nodes and objects shaders): 0 off,
 	// 1 on, 2 dithered
 	CachedPixelShaderSetting<float> m_nhv_texel_pixel{"nhvTexelLight"};
@@ -291,6 +295,10 @@ public:
 				m_nhv_square = square.empty() || square == "off" ? 0.0f : 1.0f;
 			}
 			m_nhv_retro_pixel.set(m_nhv_retro, services);
+			m_nhv_rsky_hor_a.set(g_nhv_retro_sky.hor_a, services);
+			m_nhv_rsky_sky_a.set(g_nhv_retro_sky.sky_a, services);
+			m_nhv_rsky_hor_b.set(g_nhv_retro_sky.hor_b, services);
+			m_nhv_rsky_sky_b.set(g_nhv_retro_sky.sky_b, services);
 			m_nhv_texel_pixel.set(&m_nhv_texel, services);
 			m_nhv_texel_pattern_pixel.set(&m_nhv_texel_pattern, services);
 			m_nhv_texel_steps_pixel.set(&m_nhv_texel_steps, services);

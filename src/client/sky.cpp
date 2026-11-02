@@ -64,6 +64,8 @@ static inline void disableTextureFiltering(video::SMaterial &mat)
 	The clouds are one flat plane overhead (nhv_sky_shader), drawn over
 	whatever sky is behind: a plain colour, or the day and night sky.
 */
+NhvRetroSky g_nhv_retro_sky;
+
 namespace {
 struct NhvSkyUniforms {
 	f32 layer[2][4] = {{0, 0, 3, 0}, {0, 0, 3, 0}};
@@ -735,6 +737,36 @@ void Sky::update(float time_of_day, float time_brightness,
 		}
 		m_bgcolor = m_mix_scolor(m_bgcolor, pointcolor, m_horizon_blend() * 0.5);
 		m_skycolor = m_mix_scolor(m_skycolor, pointcolor, m_horizon_blend() * 0.25);
+	}
+
+	// (VoxHack: 16-colour retro mode - the sky in the colours the game gives
+	// for the time of day, just as they are: not dimmed, no dawn or sun
+	// tint, so each comes out as itself; "h r,g,b s r,g,b" now, then the
+	// ones it's dithering into and how far - the second stage does that)
+	const std::string retro = g_settings->get("nhv_sky_retro");
+	if (retro != m_nhv_retro_cfg) {
+		m_nhv_retro_cfg = retro;
+		NhvRetroSky &r = g_nhv_retro_sky;
+		f32 v[13] = {};
+		int n = 0;
+		for (const std::string &part : str_split(retro, ',')) {
+			if (n < 13)
+				v[n++] = (f32)atof(part.c_str());
+		}
+		r.on = n == 13;
+		for (int i = 0; i < 3; i++) {
+			r.hor_a[i] = v[i], r.sky_a[i] = v[3 + i];
+			r.hor_b[i] = v[6 + i], r.sky_b[i] = v[9 + i];
+		}
+		r.hor_a[3] = r.on ? 1.0f : 0.0f;
+		r.sky_a[3] = core::clamp(v[12], 0.0f, 1.0f);
+	}
+	if (g_nhv_retro_sky.on) {
+		const NhvRetroSky &r = g_nhv_retro_sky;
+		m_bgcolor = video::SColor(255, r.hor_a[0] * 255.0f + 0.5f, r.hor_a[1] * 255.0f + 0.5f,
+				r.hor_a[2] * 255.0f + 0.5f);
+		m_skycolor = video::SColor(255, r.sky_a[0] * 255.0f + 0.5f, r.sky_a[1] * 255.0f + 0.5f,
+				r.sky_a[2] * 255.0f + 0.5f);
 	}
 
 	float cloud_direct_brightness = 0.0f;

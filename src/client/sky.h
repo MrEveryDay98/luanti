@@ -29,6 +29,17 @@ class IShaderUniformSetterFactory;
 // to its shader source)
 std::unique_ptr<IShaderUniformSetterFactory> nhvSkyUniformSetterFactory();
 
+// VoxHack: 16-colour retro mode's sky - the game's colours for the time of
+// day ("nhv_sky_retro": the sky's horizon and top colours, the ones it's
+// dithering into and how far, 0..1). The sky is drawn in the first two; the
+// second stage shader turns them into the next two pixel by pixel (game.cpp)
+struct NhvRetroSky {
+	bool on = false;
+	f32 hor_a[4] = {0, 0, 0, 0}, sky_a[4] = {0, 0, 0, 0}; // (w: on; the fraction)
+	f32 hor_b[4] = {0, 0, 0, 0}, sky_b[4] = {0, 0, 0, 0};
+};
+extern NhvRetroSky g_nhv_retro_sky;
+
 // Skybox, rendered with zbuffer turned off, before all other nodes.
 class Sky : public scene::ISceneNode
 {
@@ -149,6 +160,7 @@ private:
 	video::SMaterial m_nhv_material;
 	std::string m_nhv_cfg;
 	bool m_nhv_on = false;
+	std::string m_nhv_retro_cfg; // ("nhv_sky_retro" as last read)
 	bool m_nhv_daynight = false;
 	f32 m_nhv_pixels = 0;
 	f32 m_nhv_bright = 1; // the clouds' brightness (1: as drawn)
