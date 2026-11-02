@@ -1799,6 +1799,10 @@ void Game::processKeyInput()
 		m_game_ui->toggleHud();
 	} else if (wasKeyPressed(KeyType::MINIMAP)) {
 		toggleMinimap(isKeyDown(KeyType::SNEAK));
+	} else if (wasKeyPressed(KeyType::NHV_RETRO)) {
+		// (VoxHack: F7, retro mode on or off - anywhere: the game, its title,
+		// the prefab editor - "/nhvkey retro", the game's to do)
+		client->sendChatMessage(L"/nhvkey retro");
 	} else if (wasKeyPressed(KeyType::TOGGLE_CHAT)) {
 		m_game_ui->toggleChat(client);
 	} else if (wasKeyPressed(KeyType::TOGGLE_FOG)) {

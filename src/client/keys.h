@@ -68,6 +68,7 @@ public:
 		NHV_WIKI, // VoxHack: the NetHackWiki viewer (F2)
 		NHV_COMMANDS, // VoxHack: NetHack's commands, explained (F3)
 		NHV_ASCII, // VoxHack: ASCII mode on or off (F4)
+		NHV_RETRO, // VoxHack: retro mode on or off (F7)
 		NHV_INVOKE, // VoxHack: invoke the wielded item (Q)
 
 		QUICKTUNE_NEXT,
