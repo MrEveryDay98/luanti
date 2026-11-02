@@ -192,6 +192,12 @@ void LuaEntitySAO::step(float dtime, bool send_recommended)
 			setBasePosition(p_pos);
 			m_velocity = p_velocity;
 			m_acceleration = p_acceleration;
+		} else if (m_acceleration == v3f(0.0f)) {
+			// (VoxHack: moved by the velocity the clients have - the one
+			// last sent them - not one set since: they move it by that till
+			// they hear of the new one, and it'd be put on (or back) when
+			// they did, by the difference over the step it was set in)
+			addPos(m_last_sent_velocity * dtime);
 		} else {
 			addPos((m_velocity + m_acceleration * 0.5f * dtime) * dtime);
 			m_velocity += dtime * m_acceleration;
@@ -239,6 +245,15 @@ void LuaEntitySAO::step(float dtime, bool send_recommended)
 		float move_d = getBasePosition().getDistanceFrom(m_last_sent_position);
 		move_d += m_last_sent_move_precision;
 		float vel_d = m_velocity.getDistanceFrom(m_last_sent_velocity);
+		// (VoxHack: moving steadily, clients move it just as it moves here -
+		// sent again only once it's somewhere else than that, or its
+		// velocity changes at all)
+		if (!m_prop.physical && m_acceleration == v3f(0.0f)) {
+			move_d = getBasePosition().getDistanceFrom(m_last_sent_position
+					+ m_last_sent_velocity * m_last_sent_position_timer);
+			if (vel_d > 0.0f)
+				vel_d = minchange + 1.0f;
+		}
 		if (move_d > minchange || vel_d > minchange ||
 				std::fabs(m_rotation.X - m_last_sent_rotation.X) > 1.0f ||
 				std::fabs(m_rotation.Y - m_last_sent_rotation.Y) > 1.0f ||
