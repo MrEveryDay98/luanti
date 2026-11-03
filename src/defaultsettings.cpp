@@ -169,6 +169,7 @@ void set_default_settings()
 	settings->setDefault("keymap_nhv_commands", "SYSTEM_SCANCODE_60|SYSTEM_SCANCODE_21"); // KEY_F3, KEY_KEY_R (VoxHack: NetHack's commands)
 	settings->setDefault("keymap_nhv_ascii", "SYSTEM_SCANCODE_61"); // KEY_F4 (VoxHack: ASCII mode)
 	settings->setDefault("keymap_nhv_retro", "SYSTEM_SCANCODE_64"); // KEY_F7 (VoxHack: retro mode)
+	settings->setDefault("keymap_nhv_sprites", "SYSTEM_SCANCODE_65"); // KEY_F8 (VoxHack: sprites flat or extruded)
 	settings->setDefault("keymap_nhv_invoke", "SYSTEM_SCANCODE_20"); // KEY_KEY_Q (VoxHack: invoke the wielded item)
 	settings->setDefault("keymap_inventory", "SYSTEM_SCANCODE_12|GAMEPAD_BUTTON_3"); // KEY_KEY_I|Gamepad North
 	settings->setDefault("keymap_pause", "GAMEPAD_BUTTON_6"); // Gamepad Start

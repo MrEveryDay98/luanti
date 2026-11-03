@@ -88,6 +88,7 @@ void MyEventReceiver::reloadKeybindings()
 	keybindings[KeyType::NHV_COMMANDS] = getKeySetting("keymap_nhv_commands");
 	keybindings[KeyType::NHV_ASCII] = getKeySetting("keymap_nhv_ascii");
 	keybindings[KeyType::NHV_RETRO] = getKeySetting("keymap_nhv_retro");
+	keybindings[KeyType::NHV_SPRITES] = getKeySetting("keymap_nhv_sprites");
 	keybindings[KeyType::NHV_INVOKE] = getKeySetting("keymap_nhv_invoke");
 
 	keybindings[KeyType::CAMERA_YAW_LEFT] = getKeySetting("keymap_camera_yaw_left");
