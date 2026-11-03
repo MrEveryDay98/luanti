@@ -56,7 +56,8 @@ float nhvBayer(vec2 p)
 
 // 16 colours: the tiles' own, no shading - a colour is its tile colour at
 // full strength; dim, half of it black (a checker, dithered); dark, black
-vec3 nhvTiles16(vec3 c, bool dither)
+// (px: the pixel, of the world's picture - drawn smaller, its pixels)
+vec3 nhvTiles16(vec3 c, bool dither, vec2 px)
 {
 	float m = max(c.r, max(c.g, c.b));
 	vec3 n = c / max(m, 0.0001);
@@ -70,7 +71,7 @@ vec3 nhvTiles16(vec3 c, bool dither)
 	float t = m / bm;
 	if (t >= 0.4)
 		return best;
-	if (dither && t >= 0.15 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5)
+	if (dither && t >= 0.15 && mod(px.x + px.y, 2.0) < 0.5)
 		return best;
 	return t >= 0.25 && !dither ? best : vec3(0.0);
 }
@@ -366,7 +367,10 @@ void main(void)
 		// near it too, far off, so nothing less will do)
 		bool sky = texture2D(nhvDepth, uv).r >= 1.0;
 		bool dither = nhvRetro.y > 0.0;
-		float t = dither ? 0.5 + (nhvBayer(gl_FragCoord.xy) - 0.5) * clamp(nhvRetro.y, 0.0, 1.0) : 0.5;
+		// (dithered by the world's picture's pixels: the game view drawn
+		// smaller - nhv_retro_undersampling - its pixels are bigger)
+		vec2 px = floor(uv / texelSize0);
+		float t = dither ? 0.5 + (nhvBayer(px) - 0.5) * clamp(nhvRetro.y, 0.0, 1.0) : 0.5;
 		vec3 c = color.rgb;
 		if (sky && nhvRetro.w > 1.5 && nhvRetroSkyHorA.w > 0.0) {
 			// (the game's colours for the time of day: where the sky is
@@ -379,8 +383,8 @@ void main(void)
 			float dd = dot(d, d);
 			float p = dd > 0.0001 ? clamp(dot(raw - h, d) / dd, 0.0, 1.0) : 1.0;
 			if (length(raw - (h + d * p)) < 0.035) {
-				bool top = nhvBayer(gl_FragCoord.xy) < p;
-				bool next = nhvBayer(gl_FragCoord.yx + vec2(1.0, 2.0)) < nhvRetroSkyA.w;
+				bool top = nhvBayer(px) < p;
+				bool next = nhvBayer(px.yx + vec2(1.0, 2.0)) < nhvRetroSkyA.w;
 				c = next ? (top ? nhvRetroSkyB.rgb : nhvRetroSkyHorB.rgb)
 					: (top ? nhvRetroSkyA.rgb : nhvRetroSkyHorA.rgb);
 			} else {
@@ -391,9 +395,9 @@ void main(void)
 		} else if (sky) {
 			c = nhvVga(clamp(c + (t - 0.5) * 0.12, 0.0, 1.0));
 		} else if (nhvTexelLight > 0.0) {
-			c = nhvRetro.w > 1.5 ? nhvTiles16(c, false) : nhvTiles256(c, 0.5);
+			c = nhvRetro.w > 1.5 ? nhvTiles16(c, false, px) : nhvTiles256(c, 0.5);
 		} else {
-			c = nhvRetro.w > 1.5 ? nhvTiles16(c, dither) : nhvTiles256(c, t);
+			c = nhvRetro.w > 1.5 ? nhvTiles16(c, dither, px) : nhvTiles256(c, t);
 		}
 		gl_FragColor = vec4(c, 1.0);
 		return;

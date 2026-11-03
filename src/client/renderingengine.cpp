@@ -459,6 +459,7 @@ void RenderingEngine::finalize()
 
 extern bool nhv_full_res; // (render/plain.cpp)
 extern bool nhv_retro; // (render/plain.cpp)
+extern u16 nhv_retro_undersampling; // (render/plain.cpp)
 
 void RenderingEngine::nhvApplyRetro()
 {
@@ -478,6 +479,13 @@ void RenderingEngine::nhvApplyRetro()
 		// (the render resolution changes with it: render/plain.cpp)
 		nhv_retro = retro;
 		m_rebuild_core = true;
+	}
+	// (its game view drawn smaller still: 1/N of its screen)
+	u16 under = rangelim(g_settings->getU16("nhv_retro_undersampling"), 1, 8);
+	if (under != nhv_retro_undersampling) {
+		nhv_retro_undersampling = under;
+		if (retro)
+			m_rebuild_core = true;
 	}
 }
 
