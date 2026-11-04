@@ -30,6 +30,10 @@
 #define HUD_STYLE_NHV_BIG_MAP 512
 // VoxHack: in the side bars' own font (client/fontengine.h's FM_NhvBar)
 #define HUD_STYLE_NHV_BAR 1024
+// VoxHack: the zoomed corner map's squares - moved with it as it follows
+// you (client/hud.h's nhv_near_map: one shift across and down for them
+// all, eased every frame) and cut off at its box's edges
+#define HUD_STYLE_NHV_NEAR_MAP 2048
 
 // Note that these visibility flags do not determine if the hud items are
 // actually drawn, but rather, whether to draw the item should the rest

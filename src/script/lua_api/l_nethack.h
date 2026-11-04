@@ -50,6 +50,7 @@ private:
 	static int l_nhv_demo_restart(lua_State *L);
 	static int l_nhv_sam_seconds(lua_State *L);
 	static int l_nhv_map_scroll(lua_State *L);
+	static int l_nhv_near_map(lua_State *L);
 	static int l_nhv_hero_light(lua_State *L);
 	static int l_nhv_rt_scan(lua_State *L);
 	static int l_nhv_rt_lights(lua_State *L);

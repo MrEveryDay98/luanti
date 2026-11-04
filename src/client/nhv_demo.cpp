@@ -62,6 +62,8 @@ void nhv_set_hero_light(float level);
 float nhv_get_hero_light();
 void nhv_set_map_scroll(float px, bool instant);
 float nhv_get_map_scroll();
+void nhv_set_near_map(float x, float y, bool instant, float left, float top, float right, float bottom);
+void nhv_get_near_map(float out[6]);
 
 namespace nhv_demo
 {
@@ -71,6 +73,7 @@ enum : u8 {
 	REC_PACKET = 1, REC_FRAME = 2, REC_SETTING = 3, REC_ROLL = 4, REC_BUBBLES = 5,
 	REC_ORBIT = 6, REC_INVENTORY = 7, REC_PART = 8, REC_FOG = 9, REC_LIGHT = 10,
 	REC_MAP_SCROLL = 11, REC_DRIFT = 12,
+	REC_NEAR_MAP = 13, // (the zoomed corner map's scroll and box: older players skip it)
 };
 
 // The demos' format, as far as playing them back goes. Bump DEMO_FORMAT -
@@ -253,7 +256,7 @@ static u32 rec_game_ms = 0; // (when the game's details first came)
 static Info rec_info;       // (the game's details now)
 static std::map<std::string, std::string> rec_settings;
 static f32 rec_roll = 0.0f;
-static std::string rec_bubbles, rec_orbit, rec_fog, rec_light, rec_scroll, rec_drift;
+static std::string rec_bubbles, rec_orbit, rec_fog, rec_light, rec_scroll, rec_drift, rec_near;
 
 bool recording()
 {
@@ -323,6 +326,7 @@ void record_begin(const std::string &name)
 	rec_light.clear();
 	rec_scroll.clear();
 	rec_drift.clear();
+	rec_near.clear();
 	write_record(REC_PART, "");
 	actionstream << "[nhv] demo: recording to " << path << std::endl;
 }
@@ -438,6 +442,14 @@ void record_frame(v3f pos, f32 yaw, f32 pitch, u8 camera_mode)
 	std::string sc;
 	put_f32(sc, nhv_get_map_scroll());
 	record_changed(REC_MAP_SCROLL, &rec_scroll, sc);
+	{
+		float nm[6];
+		nhv_get_near_map(nm);
+		std::string ns;
+		for (float v : nm)
+			put_f32(ns, v);
+		record_changed(REC_NEAR_MAP, &rec_near, ns);
+	}
 	v3f drift = nhv_camera::get_drift();
 	std::string dr;
 	put_f32(dr, drift.X);
@@ -548,6 +560,7 @@ static std::string next_data;
 static std::map<std::string, std::pair<bool, std::string>> play_saved;
 // what's outside the messages, as it was before: put back after
 static float was_fog_distance = -1.0f, was_fog_max = 1.0f, was_light = 0.0f, was_scroll = 0.0f;
+static float was_near[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 static v3f was_drift;
 static nhv_camera::Orbit play_orbit_was;
 static bool play_inventory = false;
@@ -627,6 +640,7 @@ static void neutral()
 	nhv_set_fog(-1.0f, 1.0f);
 	nhv_set_hero_light(0.0f);
 	nhv_set_map_scroll(0.0f, true);
+	nhv_set_near_map(0.0f, 0.0f, true, 0.0f, 0.0f, 0.0f, 0.0f);
 	nhv_camera::set_drift(v3f());
 	nhv_camera::stop_orbit();
 	nhv_camera::stop_path();
@@ -681,6 +695,7 @@ bool play_open(std::string *name, std::string *error)
 	nhv_get_fog(&was_fog_distance, &was_fog_max);
 	was_light = nhv_get_hero_light();
 	was_scroll = nhv_get_map_scroll();
+	nhv_get_near_map(was_near);
 	was_drift = nhv_camera::get_drift();
 	play_starts.clear();
 	std::stringstream ss(value(read_info(play_path), "start"));
@@ -818,6 +833,13 @@ static void apply_record(u8 type, const std::string &d)
 	case REC_MAP_SCROLL:
 		nhv_set_map_scroll(get_f32(d, at), false);
 		break;
+	case REC_NEAR_MAP: {
+		float nm[6];
+		for (float &v : nm)
+			v = get_f32(d, at);
+		nhv_set_near_map(nm[0], nm[1], false, nm[2], nm[3], nm[4], nm[5]);
+		break;
+	}
 	case REC_DRIFT: {
 		v3f v;
 		v.X = get_f32(d, at);
@@ -955,6 +977,7 @@ void play_end()
 	nhv_set_fog(was_fog_distance, was_fog_max);
 	nhv_set_hero_light(was_light);
 	nhv_set_map_scroll(was_scroll, true);
+	nhv_set_near_map(was_near[0], was_near[1], true, was_near[2], was_near[3], was_near[4], was_near[5]);
 	nhv_camera::set_drift(was_drift);
 }
 

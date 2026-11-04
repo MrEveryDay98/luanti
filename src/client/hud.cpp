@@ -358,6 +358,49 @@ float nhv_get_map_scroll()
 	return s_map_scroll_target;
 }
 
+// ---------------------------------------------------------------- VoxHack: the zoomed corner map's
+static float s_near_target[2] = {0.0f, 0.0f}, s_near[2] = {0.0f, 0.0f};
+static float s_near_box[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+static u64 s_near_time = 0;
+
+void nhv_set_near_map(float x, float y, bool instant, float left, float top, float right, float bottom)
+{
+	s_near_target[0] = x;
+	s_near_target[1] = y;
+	if (instant) {
+		s_near[0] = x;
+		s_near[1] = y;
+	}
+	s_near_box[0] = left;
+	s_near_box[1] = top;
+	s_near_box[2] = right;
+	s_near_box[3] = bottom;
+}
+
+void nhv_get_near_map(float out[6])
+{
+	out[0] = s_near_target[0];
+	out[1] = s_near_target[1];
+	for (int i = 0; i < 4; i++)
+		out[2 + i] = s_near_box[i];
+}
+
+// where it is this frame: eased toward where it's going, as the big map is
+static v2s32 nhv_near_map_now()
+{
+	u64 now = porting::getTimeMs();
+	float dt = s_near_time ? std::min(0.1f, (now - s_near_time) / 1000.0f) : 0.0f;
+	if (now != s_near_time) {
+		s_near_time = now;
+		for (int i = 0; i < 2; i++) {
+			s_near[i] += (s_near_target[i] - s_near[i]) * (1.0f - std::exp(-dt * 10.0f));
+			if (std::fabs(s_near_target[i] - s_near[i]) < 0.25f)
+				s_near[i] = s_near_target[i];
+		}
+	}
+	return v2s32((s32)std::lround(s_near[0]), (s32)std::lround(s_near[1]));
+}
+
 // where it is this frame: eased toward where it's going (a quick glide)
 static s32 nhv_map_scroll_now()
 {
@@ -376,6 +419,10 @@ void Hud::drawLuaElements(const v3s16 &camera_offset, bool only_unhidable,
 		bool above_gui)
 {
 	const s32 map_scroll = nhv_map_scroll_now();
+	const v2s32 near_scroll = nhv_near_map_now();
+	const core::rect<s32> near_box(m_screensize.X + (s32)std::lround(s_near_box[0]),
+			(s32)std::lround(s_near_box[1]), m_screensize.X + (s32)std::lround(s_near_box[2]),
+			(s32)std::lround(s_near_box[3]));
 	const u32 text_height = g_fontengine->getTextHeight();
 	gui::IGUIFont *const font = g_fontengine->getFont();
 
@@ -582,11 +629,23 @@ void Hud::drawLuaElements(const v3s16 &camera_offset, bool only_unhidable,
 				v2s32 offset((e->align.X - 1.0) * dstsize.X / 2,
 				             (e->align.Y - 1.0) * dstsize.Y / 2);
 				core::rect<s32> rect(0, 0, dstsize.X, dstsize.Y);
-				rect += pos + offset + v2s32(e->offset.X * m_scale_factor,
-				                             e->offset.Y * m_scale_factor);
+				// (VoxHack: the zoomed corner map's squares - to the nearest
+				// pixel, each the same way, so none is a pixel off the next -
+				// moved as it follows you, and cut off at its box)
+				const bool in_near = e->style & HUD_STYLE_NHV_NEAR_MAP;
+				if (in_near) {
+					rect += pos + offset - near_scroll
+						+ v2s32((s32)std::lround(e->offset.X * m_scale_factor),
+						        (s32)std::lround(e->offset.Y * m_scale_factor));
+					if (!rect.isRectCollided(near_box))
+						break;
+				} else {
+					rect += pos + offset + v2s32(e->offset.X * m_scale_factor,
+					                             e->offset.Y * m_scale_factor);
+				}
 				draw2DImageFilterScaled(driver, texture, rect,
 					core::rect<s32>(core::position2d<s32>(0,0), imgsize),
-					NULL, colors, true);
+					in_near ? &near_box : NULL, colors, true);
 				break; }
 			case HUD_ELEM_COMPASS: {
 				video::ITexture *texture = tsrc->getTexture(e->text);

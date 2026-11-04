@@ -796,6 +796,18 @@ int ModApiNetHack::l_nhv_map_scroll(lua_State *L)
 	return 0;
 }
 
+// core.nhv_near_map(x, y, instant, left, top, right, bottom): the zoomed
+// corner map's pictures (HUD style 2048) moved x pixels left and y up, the
+// client easing them there - at once if instant - and cut off at its box
+// (pixels from the screen's top right corner; client/hud.h)
+int ModApiNetHack::l_nhv_near_map(lua_State *L)
+{
+	nhv_set_near_map((float)luaL_checknumber(L, 1), (float)luaL_checknumber(L, 2), lua_toboolean(L, 3),
+		(float)luaL_checknumber(L, 4), (float)luaL_checknumber(L, 5), (float)luaL_checknumber(L, 6),
+		(float)luaL_checknumber(L, 7));
+	return 0;
+}
+
 // core.nhv_sam_seconds(name): how long a SAM line ("nhv_sam:...|text", as
 // played: sound/sam_voice.h) takes to say - rendered here, the client
 // being in this same program - 0 if it can't be said
@@ -1695,6 +1707,7 @@ void ModApiNetHack::Initialize(lua_State *L, int top)
 	API_FCT(nhv_demo_restart);
 	API_FCT(nhv_sam_seconds);
 	API_FCT(nhv_map_scroll);
+	API_FCT(nhv_near_map);
 	API_FCT(nhv_hero_light);
 	API_FCT(nhv_rt_scan);
 	API_FCT(nhv_rt_lights);

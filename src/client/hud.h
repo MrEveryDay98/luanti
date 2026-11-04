@@ -36,6 +36,15 @@ namespace video
 // the frames ease it there
 void nhv_set_map_scroll(float px, bool instant);
 
+// VoxHack: the zoomed corner map's scroll - pixels its pictures
+// (HUD_STYLE_NHV_NEAR_MAP) are moved left and up by, eased there as the big
+// map's is (instant: there at once) - and its box, the pictures cut off at
+// its edges: pixels from the screen's top right corner (left and right
+// are negative: left of that corner)
+void nhv_set_near_map(float x, float y, bool instant, float left, float top, float right, float bottom);
+// (what it was last set to: x, y, left, top, right, bottom - for demos)
+void nhv_get_near_map(float out[6]);
+
 class Hud
 {
 public:
