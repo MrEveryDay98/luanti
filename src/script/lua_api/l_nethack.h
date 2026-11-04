@@ -69,6 +69,7 @@ private:
 	static int l_nh_profile_read(lua_State *L);
 	static int l_nh_profile_write(lua_State *L);
 	static int l_nh_set_freemove(lua_State *L);
+	static int l_nh_mm_grudge(lua_State *L);
 	static int l_nh_set_monstates(lua_State *L);
 	static int l_nh_get_all_monsters(lua_State *L);
 	static int l_nh_move_monster(lua_State *L);

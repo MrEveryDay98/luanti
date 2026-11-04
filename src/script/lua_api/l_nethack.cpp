@@ -66,6 +66,7 @@ struct NhvFuncs {
 	NHV_FN(nhv_mon_name)
 	NHV_FN(nhv_obj_name)
 	NHV_FN(nhv_set_freemove)
+	NHV_FN(nhv_mm_grudge_ids)
 	NHV_FN(nhv_set_monstates)
 	NHV_FN(nhv_get_all_monsters)
 	NHV_FN(nhv_get_bubbles)
@@ -155,6 +156,7 @@ bool load_library(std::string &err)
 	NHV_FN(nhv_mon_name)
 	NHV_FN(nhv_obj_name)
 	NHV_FN(nhv_set_freemove)
+	NHV_FN(nhv_mm_grudge_ids)
 	NHV_FN(nhv_set_monstates)
 	NHV_FN(nhv_get_all_monsters)
 	NHV_FN(nhv_get_bubbles)
@@ -1049,6 +1051,16 @@ int ModApiNetHack::l_nh_set_freemove(lua_State *L)
 	return 0;
 }
 
+// nh_mm_grudge(a, d): would monster a (not a pet) go for monster d next to
+// it - a grudge (a purple worm and a shrieker, a zombie and the living)
+int ModApiNetHack::l_nh_mm_grudge(lua_State *L)
+{
+	REQUIRE_LOADED();
+	lua_pushboolean(L, nh.nhv_mm_grudge_ids((unsigned)luaL_checkinteger(L, 1),
+		(unsigned)luaL_checkinteger(L, 2)) != 0);
+	return 1;
+}
+
 // nh_set_monstates({{id=, in_reach=bool, target=id}, ...})
 int ModApiNetHack::l_nh_set_monstates(lua_State *L)
 {
@@ -1702,6 +1714,7 @@ void ModApiNetHack::Initialize(lua_State *L, int top)
 	API_FCT(nh_profile_read);
 	API_FCT(nh_profile_write);
 	API_FCT(nh_set_freemove);
+	API_FCT(nh_mm_grudge);
 	API_FCT(nh_set_monstates);
 	API_FCT(nh_get_all_monsters);
 	API_FCT(nh_get_bubbles);
