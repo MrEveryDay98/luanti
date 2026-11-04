@@ -1181,6 +1181,8 @@ int ModApiNetHack::l_nh_get_missiles(lua_State *L)
 		set_int(L, "glyph", m.glyph);
 		set_int(L, "tile", m.tile);
 		set_int(L, "target", m.target); // (0: the hero)
+		lua_pushboolean(L, m.tethered);
+		lua_setfield(L, -2, "tethered");
 		lua_rawseti(L, -2, i + 1);
 	}
 	return 1;
