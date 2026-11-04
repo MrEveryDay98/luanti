@@ -392,29 +392,48 @@ void GameFormSpec::showPlayerInventory(const std::string *fs_override)
 // VoxHack: the pause menu's tips, inside the menu at its left (the buttons
 // are in its middle) - not out beside it, over the HUD's side bars. Each
 // line is its own label, placed exactly.
-static std::string pauseMenuTips()
+// The tips' size in menu units (w, h: 0 0 without a font), and the tips
+// drawn with their top left at <x,y>
+static const wchar_t *const tip_keys[] = {L"F2", L"F3"};
+static const wchar_t *const tip_what[] = {L"NetHackWiki", L"NetHack's commands"};
+static double tipsUnit()
 {
-	static const wchar_t *keys[] = {L"F2", L"F3"};
-	static const wchar_t *what[] = {L"NetHackWiki", L"NetHack's commands"};
+	return GUIFormSpecMenu::getFixedImgsize(RenderingEngine::getDisplayDensity() * 96,
+		g_settings->getFloat("gui_scaling", 0.5f, 42.0f));
+}
+static void pauseMenuTipsSize(double &w, double &h)
+{
+	w = h = 0;
+	gui::IGUIFont *font = g_fontengine->getFont();
+	if (!font)
+		return;
+	const double u = tipsUnit();
+	const double key_w = (font->getDimension(L"F3").Width + font->getDimension(L"  ").Width) / u;
+	const double line_h = font->getDimension(L"Ag").Height * 1.3 / u;
+	w = font->getDimension(L"Tips").Width / u;
+	for (size_t i = 0; i < 2; i++)
+		w = std::max(w, key_w + font->getDimension(tip_what[i]).Width / u);
+	h = 3 * line_h;
+}
+static std::string pauseMenuTips(double x, double y)
+{
 	gui::IGUIFont *font = g_fontengine->getFont();
 	if (!font)
 		return "";
-	const double u = GUIFormSpecMenu::getFixedImgsize(
-		RenderingEngine::getDisplayDensity() * 96,
-		g_settings->getFloat("gui_scaling", 0.5f, 42.0f));
+	const double u = tipsUnit();
 	// (the key column's width, in menu units)
 	double key_w = (font->getDimension(L"F3").Width + font->getDimension(L"  ").Width) / u;
 	const double line_h = font->getDimension(L"Ag").Height * 1.3 / u;
-	const double x = 0.4;
 	std::ostringstream os;
 	os << "style_type[label;noclip=true]";
-	double y = 1.45;
+	// (a label's y is the middle of its line)
+	y += line_h / 2;
 	os << "label[" << x << "," << y << ";\x1b(c@#FFD25A)Tips]";
 	for (size_t i = 0; i < 2; i++) {
 		y += line_h;
-		os << "label[" << x << "," << y << ";\x1b(c@#FFD080)" << wide_to_utf8(keys[i]) << "]"
+		os << "label[" << x << "," << y << ";\x1b(c@#FFD080)" << wide_to_utf8(tip_keys[i]) << "]"
 			<< "label[" << (x + key_w) << "," << y << ";\x1b(c@#E8E6DF)"
-			<< wide_to_utf8(what[i]) << "]";
+			<< wide_to_utf8(tip_what[i]) << "]";
 	}
 	return os.str();
 }
@@ -482,7 +501,7 @@ void GameFormSpec::showPauseMenu()
 	else
 		buttons.push_back({true, "btn_nhv_title", strgettext("Quit")});
 
-	const double menu_w = 14.25;
+	double menu_w = 14.25;
 	double button_w = 3.5;
 	if (gui::IGUIFont *font = g_fontengine->getFont()) {
 		const double u = GUIFormSpecMenu::getFixedImgsize(
@@ -493,7 +512,24 @@ void GameFormSpec::showPauseMenu()
 				font->getDimension(utf8_to_wide(b.label).c_str()).Width / u + 1.2);
 		button_w = std::min(button_w, menu_w - 0.8);
 	}
-	const double menu_h = std::max(7.275, ypos + buttons.size() * (button_height + spacing) + 0.3);
+	double menu_h = std::max(7.275, ypos + buttons.size() * (button_height + spacing) + 0.3);
+	// (VoxHack: the tips at the left, clear of the buttons - the menu made
+	// wider for them, as far as the screen allows; else under the buttons)
+	double tips_w = 0, tips_h = 0, tips_x = 0.4, tips_y = 1.0;
+	if (simple_singleplayer_mode)
+		pauseMenuTipsSize(tips_w, tips_h);
+	if (tips_w > 0) {
+		const double gap = 0.6;
+		const double need = button_w + 2 * (tips_x + tips_w + gap);
+		const double most = RenderingEngine::getWindowSize().X / tipsUnit() * 0.94;
+		if (need <= std::max(menu_w, most)) {
+			menu_w = std::max(menu_w, need);
+		} else {
+			tips_x = (menu_w - tips_w) / 2;
+			tips_y = menu_h;
+			menu_h += tips_h + 0.3;
+		}
+	}
 	const double button_x = (menu_w - button_w) / 2;
 
 	// (VoxHack: retro mode's small screen - the menu fitted to it, not a
@@ -518,7 +554,7 @@ void GameFormSpec::showPauseMenu()
 	// VoxHack: tips, inside the menu at its left
 	// (the wiki viewer and the command list are easy to miss)
 	if (simple_singleplayer_mode)
-		os << pauseMenuTips();
+		os << pauseMenuTips(tips_x, tips_y);
 	if (!control_text.empty()) {
 		os << "textarea[9.25,0.8;4.625,6.1;;" << control_text << ";]";
 	}
