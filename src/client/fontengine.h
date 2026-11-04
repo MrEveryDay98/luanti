@@ -31,6 +31,11 @@ enum FontMode : u8 {
 	/// Monospace font (settings "mono_font*", overwritable)
 	FM_Mono,
 
+	/// VoxHack: the side bars' own font (settings "nhv_bar_font_path",
+	/// "nhv_bar_font_size", "nhv_bar_font_size_divisible_by"; HUD text in
+	/// the style HUD_STYLE_NHV_BAR)
+	FM_NhvBar,
+
 	/// Use only in `FontEngine`. Fallback font to render glyphs that are not present
 	/// in the originally requested font (setting "fallback_font_path")
 	_FM_Fallback,

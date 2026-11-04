@@ -34,6 +34,7 @@ static const char *settings[] = {
 	"mono_font_path_bold_italic",
 	"fallback_font_path",
 	"dpi_change_notifier", "display_density_factor", "gui_scaling",
+	"nhv_bar_font_path", "nhv_bar_font_size", "nhv_bar_font_size_divisible_by",
 };
 
 FontEngine::FontEngine(gui::IGUIEnvironment* env) :
@@ -154,6 +155,7 @@ void FontEngine::readSettings()
 	m_default_size[FM_Standard]  = rangelim(g_settings->getU16("font_size"), 5, 72);
 	m_default_size[_FM_Fallback] = m_default_size[FM_Standard];
 	m_default_size[FM_Mono]      = rangelim(g_settings->getU16("mono_font_size"), 5, 72);
+	m_default_size[FM_NhvBar]    = rangelim(g_settings->getU16("nhv_bar_font_size"), 5, 72);
 
 	m_default_bold = g_settings->getBool("font_bold");
 	m_default_italic = g_settings->getBool("font_italic");
@@ -248,6 +250,8 @@ gui::IGUIFont *FontEngine::initFont(FontSpec spec)
 	std::string setting_prefix = "";
 	if (spec.mode == FM_Mono)
 		setting_prefix = "mono_";
+	else if (spec.mode == FM_NhvBar)
+		setting_prefix = "nhv_bar_";
 
 	std::string setting_suffix = "";
 	if (spec.bold)
@@ -291,7 +295,7 @@ gui::IGUIFont *FontEngine::initFont(FontSpec spec)
 	};
 
 	// Use the server-provided font media (if available)
-	if (spec.allow_server_media) {
+	if (spec.allow_server_media && spec.mode != FM_NhvBar) {
 		std::string media_name = spec.mode == FM_Mono
 				? "mono" + setting_suffix
 				: (setting_suffix.empty() ? "" : setting_suffix.substr(1));
@@ -315,9 +319,11 @@ gui::IGUIFont *FontEngine::initFont(FontSpec spec)
 	else
 		path_setting = setting_prefix + "font_path" + setting_suffix;
 
+	// (VoxHack: the bars' font, if none is set, the regular one)
 	std::string fallback_settings[] = {
 		g_settings->get(path_setting),
-		Settings::getLayer(SL_DEFAULTS)->get(path_setting)
+		Settings::getLayer(SL_DEFAULTS)->get(path_setting),
+		g_settings->get("font_path" + setting_suffix),
 	};
 	for (const std::string &font_path : fallback_settings) {
 		infostream << "Creating new font: " << font_path.c_str()

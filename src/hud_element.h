@@ -28,6 +28,8 @@
 // squares: kept while it's closed, not sent all over again each time it
 // opens)
 #define HUD_STYLE_NHV_BIG_MAP 512
+// VoxHack: in the side bars' own font (client/fontengine.h's FM_NhvBar)
+#define HUD_STYLE_NHV_BAR 1024
 
 // Note that these visibility flags do not determine if the hud items are
 // actually drawn, but rather, whether to draw the item should the rest
