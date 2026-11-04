@@ -152,6 +152,7 @@ void set_default_settings()
 	settings->setDefault("nhv_retro_res", "800x600"); // VoxHack: retro mode's screen
 	settings->setDefault("nhv_retro_palette", "vga"); // VoxHack: retro mode's colours: vga (256), ega (16), full
 	settings->setDefault("nhv_retro_bands", "6"); // VoxHack: retro mode's light in this many steps (0: smooth)
+	settings->setDefault("nhv_hand_turn", "-35"); // VoxHack: held items turned toward you on their long axis (degrees)
 	settings->setDefault("nhv_retro_undersampling", "1"); // VoxHack: retro mode's game view drawn at 1/N of its screen
 	settings->setDefault("nhv_raytrace", "false"); // VoxHack: raytraced light (nhv_raytrace.h)
 	settings->setDefault("nhv_square_light", "off"); // VoxHack: light block by block (on)

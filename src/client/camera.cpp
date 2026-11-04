@@ -38,6 +38,24 @@ static constexpr f32 CAMERA_OFFSET_STEP = 200;
 #define WIELDMESH_AMPLITUDE_Y 10.0f
 #define NHV_HAND_SCALE 1.4f
 
+// NetHack Voxel: a held item turned on its own long axis - the diagonal its
+// picture is drawn along, as NetHack's weapons are - by turn degrees, after
+// its swing or stab has posed it: it faces you more, the swing's path and
+// angle as they were (nhv_hand_turn; the left hand turns the other way, as
+// it's mirrored)
+static v3f nhv_turned(v3f rot_deg, f32 turn)
+{
+	if (std::fabs(turn) < 0.01f)
+		return rot_deg;
+	core::quaternion pose(rot_deg * core::DEGTORAD);
+	core::quaternion twist;
+	twist.fromAngleAxis(turn * core::DEGTORAD, v3f(1.0f, 1.0f, 0.0f).normalize());
+	core::quaternion q = twist * pose; // (the twist first, in the item's own frame)
+	v3f out;
+	q.toEuler(out);
+	return out * core::RADTODEG;
+}
+
 // VoxHack: how much of the screen's width each side bar covers (0 - none;
 // sidebars.lua - core.nhv_view_sides): the hands are drawn that much in
 // from the sides, where the view still shows them
@@ -731,8 +749,9 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 	// the whole screen)
 	const f32 nhv_in = WIELDMESH_OFFSET_X * 2.0f * s_nhv_view_side;
 	wield_position.X -= nhv_in;
+	const f32 nhv_turn = g_settings->getFloat("nhv_hand_turn");
 	m_wieldnode->setPosition(wield_position);
-	m_wieldnode->setRotation(wield_rotation);
+	m_wieldnode->setRotation(nhv_turned(wield_rotation, nhv_turn));
 
 	// NetHack Voxel: the left hand, mirrored across the middle of the view,
 	// with its own swing (as the right hand's)
@@ -759,7 +778,7 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 		off_pos.Y -= nhv_down;
 		off_pos.X += nhv_in;
 		m_nhv_offnode->setPosition(off_pos);
-		m_nhv_offnode->setRotation(off_rot);
+		m_nhv_offnode->setRotation(nhv_turned(off_rot, -nhv_turn));
 	}
 
 	m_player_light_color = player->light_color;
