@@ -1180,6 +1180,7 @@ int ModApiNetHack::l_nh_get_missiles(lua_State *L)
 		set_int(L, "otyp", m.otyp);
 		set_int(L, "glyph", m.glyph);
 		set_int(L, "tile", m.tile);
+		set_int(L, "target", m.target); // (0: the hero)
 		lua_rawseti(L, -2, i + 1);
 	}
 	return 1;
@@ -1297,6 +1298,7 @@ int ModApiNetHack::l_nh_get_rays(lua_State *L)
 		lua_pushboolean(L, r.from_hero);
 		lua_setfield(L, -2, "from_hero");
 		set_int(L, "caster", r.caster);
+		set_int(L, "target", r.target); // (a monster's at a monster)
 		lua_rawseti(L, -2, i + 1);
 	}
 	return 1;
