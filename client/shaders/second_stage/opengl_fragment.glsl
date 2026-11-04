@@ -368,8 +368,10 @@ void main(void)
 		bool sky = texture2D(nhvDepth, uv).r >= 1.0;
 		bool dither = nhvRetro.y > 0.0;
 		// (dithered by the world's picture's pixels: the game view drawn
-		// smaller - nhv_retro_undersampling - its pixels are bigger)
-		vec2 px = floor(uv / texelSize0);
+		// smaller - nhv_retro_undersampling - its pixels are bigger. Where
+		// they are on the screen, not where the wave bends the picture from:
+		// read from there, the pattern broke into seams rippling across it)
+		vec2 px = floor(varTexCoord.st / texelSize0);
 		float t = dither ? 0.5 + (nhvBayer(px) - 0.5) * clamp(nhvRetro.y, 0.0, 1.0) : 0.5;
 		vec3 c = color.rgb;
 		if (sky && nhvRetro.w > 1.5 && nhvRetroSkyHorA.w > 0.0) {
