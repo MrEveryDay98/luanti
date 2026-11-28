@@ -28,7 +28,6 @@
 #include "serverenvironment.h"
 #include "servermap.h"
 #include "settings.h"
-#include "network/socket.h"
 #include "network/networkexceptions.h"
 #include "mapblock.h"
 #if USE_CURSES
@@ -766,7 +765,6 @@ static bool init_common(const Settings &cmd_args, int argc, char *argv[])
 {
 	startup_message();
 
-	sockets_init();
 
 	// Initialize g_settings
 	set_default_settings();
@@ -816,7 +814,6 @@ static void uninit_common()
 {
 	httpfetch_cleanup();
 
-	sockets_cleanup();
 
 	// It'd actually be okay to leak these but we want to please valgrind...
 	for (int i = 0; i < (int)SL_TOTAL_COUNT; i++)
@@ -1183,109 +1180,10 @@ static bool run_dedicated_server(const GameParams &game_params, const Settings &
 	if (cmd_args.getFlag("recompress"))
 		return recompress_map_database(game_params, cmd_args);
 
-	// Bind address
-	std::string bind_str = g_settings->get("bind_address");
-	Address bind_addr(0, 0, 0, 0, game_params.socket_port);
-
-	if (g_settings->getBool("ipv6_server"))
-		bind_addr.setAddress(static_cast<IPv6AddressBytes*>(nullptr));
-	try {
-		bind_addr.Resolve(bind_str.c_str());
-	} catch (const ResolveError &e) {
-		warningstream << "Resolving bind address \"" << bind_str
-			<< "\" failed: " << e.what()
-			<< " -- Listening on all addresses." << std::endl;
-	}
-	if (bind_addr.isIPv6() && !g_settings->getBool("enable_ipv6")) {
-		errorstream << "Unable to listen on "
-		            << bind_addr.serializeString()
-		            << " because IPv6 is disabled" << std::endl;
-		return false;
-	}
-
-	if (cmd_args.exists("terminal")) {
-#if USE_CURSES
-		std::string admin_nick = g_settings->get("name");
-
-		if (!is_valid_player_name(admin_nick)) {
-			if (admin_nick.empty()) {
-				errorstream << "No name given for admin. "
-					<< "Please check your configuration that it "
-					<< "contains a 'name = ...' for your main admin account."
-					<< std::endl;
-			} else {
-				errorstream << "Name for admin '"
-					<< admin_nick << "' is not valid. "
-					<< "Please check that it only contains allowed characters "
-					<< "and that it is at most 20 characters long. "
-					<< "Valid characters are: " << PLAYERNAME_ALLOWED_CHARS_USER_EXPL
-					<< std::endl;
-			}
-			return false;
-		}
-		ChatInterface iface;
-		volatile auto &kill = *porting::signal_handler_killstatus();
-
-		try {
-			Server server(game_params.world_path, game_params.game_spec,
-					false, UDPSocket::Create(bind_addr), true, &iface);
-
-			g_term_console.setup(&iface, &kill, admin_nick);
-
-			g_term_console.start();
-
-			server.start();
-			// Run server
-			dedicated_server_loop(server, kill);
-		} catch (const ModError &e) {
-			g_term_console.stopAndWaitforThread();
-			errorstream << "ModError: " << e.what() << std::endl;
-			return false;
-		} catch (const ServerError &e) {
-			g_term_console.stopAndWaitforThread();
-			errorstream << "ServerError: " << e.what() << std::endl;
-			return false;
-		} catch (const SocketException &e) {
-			g_term_console.stopAndWaitforThread();
-			errorstream << "SocketException: " << e.what() << std::endl;
-			return false;
-		}
-
-		// Tell the console to stop, and wait for it to finish,
-		// only then leave context and free iface
-		g_term_console.stop();
-		g_term_console.wait();
-
-		g_term_console.clearKillStatus();
-	} else {
-#else
-		errorstream << "Cmd arg --terminal passed, but "
-			<< "compiled without ncurses. Ignoring." << std::endl;
-	} {
-#endif
-		try {
-			// Create server
-			Server server(game_params.world_path, game_params.game_spec, false,
-					UDPSocket::Create(bind_addr), true);
-			server.start();
-
-			// Run server
-			volatile auto &kill = *porting::signal_handler_killstatus();
-			dedicated_server_loop(server, kill);
-
-		} catch (const ModError &e) {
-			errorstream << "ModError: " << e.what() << std::endl;
-			return false;
-		} catch (const ServerError &e) {
-			errorstream << "ServerError: " << e.what() << std::endl;
-			return false;
-		} catch (SocketException &e) {
-			errorstream << "SocketException: " << e.what() << std::endl;
-			return false;
-		}
-	}
-
-	return true;
+	// VoxHack: no dedicated server - the game runs as one program, its
+	// client and server together (network/connection.cpp)
+	errorstream << "VoxHack can't run as a dedicated server" << std::endl;
+	return false;
 }
 
 static inline std::string percent(size_t n, size_t total)
@@ -1386,8 +1284,7 @@ static bool recompress_map_database(const GameParams &game_params, const Setting
 		return false;
 	}
 	const std::string &backend = world_mt.get("backend");
-	Server server(game_params.world_path, game_params.game_spec, false,
-			UDPSocket::CreateEphemeral(false), false);
+	Server server(game_params.world_path, game_params.game_spec, false, false);
 	MapDatabase *db = ServerMap::createDatabase(backend, game_params.world_path, world_mt);
 
 	volatile auto &kill = *porting::signal_handler_killstatus();

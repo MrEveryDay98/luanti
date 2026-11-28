@@ -5,7 +5,7 @@
 
 #include "irrlichttypes.h"
 #include "networkprotocol.h" // session_t
-#include "socket.h" // Address, UDPSocket
+#include "address.h"
 
 class NetworkPacket;
 class PeerHandler;
@@ -66,7 +66,9 @@ public:
 	virtual float getLocalStat(rate_stat_type type) = 0;
 };
 
-// MTP = Minetest Protocol
-IConnection *createMTP(bool is_server, UDPSocket &&socket, PeerHandler *handler);
+// VoxHack: the client and its server, always in the same process, talking
+// through memory - no network (connection.cpp). A server's end is made
+// first; a client's joins it on Connect (the address doesn't matter).
+IConnection *createLocal(bool is_server, PeerHandler *handler);
 
 } // namespace

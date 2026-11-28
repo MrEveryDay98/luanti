@@ -987,39 +987,10 @@ bool Game::createServer(GameStartData &start_data)
 {
 	showOverlayMessage(N_("Loading..."), 0, 5);
 
-	std::string bind_str;
-	if (simple_singleplayer_mode) {
-		// Make the simple singleplayer server only accept connections from localhost,
-		// which also makes Windows Defender not show a warning.
-		bind_str = "127.0.0.1";
-	} else {
-		bind_str = g_settings->get("bind_address");
-	}
-
-	Address bind_addr(0, 0, 0, 0, start_data.socket_port);
-
-	if (g_settings->getBool("ipv6_server"))
-		bind_addr.setAddress(static_cast<IPv6AddressBytes*>(nullptr));
-	try {
-		bind_addr.Resolve(bind_str.c_str());
-	} catch (const ResolveError &e) {
-		warningstream << "Resolving bind address \"" << bind_str
-			<< "\" failed: " << e.what()
-			<< " -- Listening on all addresses." << std::endl;
-	}
-	if (bind_addr.isIPv6() && !g_settings->getBool("enable_ipv6")) {
-		errordata->setError(fmtgettext("Unable to listen on %s because IPv6 is disabled",
-			bind_addr.serializeString().c_str()));
-		return false;
-	}
-
-	UDPSocket server_socket = UDPSocket::Create(bind_addr);
-	// in singleplayer mode the OS assigns us the port in bind
-	start_data.socket_port = server_socket.GetLocalAddress().getPort();
-
+	// (VoxHack: no socket, no port - the client reaches the server through
+	// memory: network/connection.cpp)
 	server = new Server(start_data.world_spec.path, start_data.game_spec,
-		simple_singleplayer_mode, std::move(server_socket),
-		false, nullptr, &(errordata->message));
+		simple_singleplayer_mode, false, nullptr, &(errordata->message));
 
 	auto start_thread = runInThread([=] {
 		server->start();
@@ -1213,52 +1184,8 @@ bool Game::connectToServer(const GameStartData &start_data,
 	*connection_aborted = false;
 	const auto &address_name = start_data.address;
 
-	showOverlayMessage(N_("Resolving address..."), 0, 15);
-
-	Address connect_address(0, 0, 0, 0, start_data.socket_port);
-	Address fallback_address;
-
-	try {
-		connect_address.Resolve(address_name.c_str(), &fallback_address);
-
-		if (connect_address.isAny()) {
-			// replace with localhost IP
-			if (connect_address.isIPv6()) {
-				IPv6AddressBytes addr_bytes;
-				addr_bytes.bytes[15] = 1;
-				connect_address.setAddress(&addr_bytes);
-			} else {
-				connect_address.setAddress(127, 0, 0, 1);
-			}
-		}
-	} catch (ResolveError &e) {
-		*error_message = fmtgettext("Couldn't resolve address: %s", e.what());
-
-		errorstream << *error_message << std::endl;
-		return false;
-	}
-
-	// this shouldn't normally happen since Address::Resolve() checks for enable_ipv6
-	if (g_settings->getBool("enable_ipv6")) {
-		// empty
-	} else if (connect_address.isIPv6()) {
-		*error_message = fmtgettext("Unable to connect to %s because IPv6 is disabled", connect_address.serializeString().c_str());
-		errorstream << *error_message << std::endl;
-		return false;
-	} else if (fallback_address.isIPv6()) {
-		fallback_address = Address();
-	}
-
-	fallback_address.setPort(connect_address.getPort());
-	if (fallback_address.isValid()) {
-		infostream << "Resolved two addresses for \"" << address_name
-			<< "\" isIPv6[0]=" << connect_address.isIPv6()
-			<< " isIPv6[1]=" << fallback_address.isIPv6() << std::endl;
-	} else {
-		infostream << "Resolved one address for \"" << address_name
-			<< "\" isIPv6=" << connect_address.isIPv6() << std::endl;
-	}
-
+	// (VoxHack: always the server in this process - network/connection.cpp)
+	Address connect_address(127, 0, 0, 1, 0);
 
 	try {
 		client = new Client(start_data.name.c_str(),
@@ -1290,7 +1217,6 @@ bool Game::connectToServer(const GameStartData &start_data,
 		FpsControl fps_control;
 		f32 dtime;
 		f32 wait_time = 0; // in seconds
-		bool did_fallback = false;
 
 		fps_control.reset();
 
@@ -1327,11 +1253,6 @@ bool Game::connectToServer(const GameStartData &start_data,
 			wait_time += dtime;
 			if (server) {
 				// never time out
-			} else if (wait_time > GAME_FALLBACK_TIMEOUT && !did_fallback) {
-				if (!client->hasServerReplied() && fallback_address.isValid()) {
-					client->connect(fallback_address, address_name);
-				}
-				did_fallback = true;
 			} else if (wait_time > GAME_CONNECTION_TIMEOUT) {
 				*error_message = gettext("Connection timed out.");
 				errorstream << *error_message << std::endl;

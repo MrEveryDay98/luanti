@@ -8,7 +8,7 @@
 #include "log.h"
 #include "settings.h"
 #include "network/address.h"
-#include "network/socket.h"
+#include "network/address.h"
 
 class TestAddress : public TestBase
 {

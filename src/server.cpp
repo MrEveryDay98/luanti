@@ -30,7 +30,6 @@
 #include "server/rollback.h"
 #include "server/serveractiveobject.h"
 #include "server/serverinventorymgr.h"
-#include "server/serverlist.h"
 #include "settings.h"
 #include "translation.h"
 #include "util/base64.h"
@@ -281,17 +280,16 @@ Server::Server(
 		const std::string &path_world,
 		const SubgameSpec &gamespec,
 		bool simple_singleplayer_mode,
-		UDPSocket &&socket,
 		bool dedicated,
 		ChatInterface *iface,
 		std::string *shutdown_errmsg
 	):
-	m_bind_addr(socket.GetLocalAddress()),
+	m_bind_addr(127, 0, 0, 1, 0), // (VoxHack: no socket - network/connection.cpp)
 	m_path_world(path_world),
 	m_gamespec(gamespec),
 	m_simple_singleplayer_mode(simple_singleplayer_mode),
 	m_dedicated(dedicated),
-	m_con(con::createMTP(/*is_server=*/true, std::move(socket), this)),
+	m_con(con::createLocal(/*is_server=*/true, this)),
 	m_itemdef(createItemDefManager()),
 	m_nodedef(createNodeDefManager()),
 	m_craftdef(createCraftDefManager()),
@@ -627,9 +625,7 @@ void Server::start()
 
 	actionstream << "World at [" << m_path_world << "]" << std::endl;
 	actionstream << "Server for gameid=\"" << m_gamespec.id
-			<< "\" listening on ";
-	m_bind_addr.print(actionstream);
-	actionstream << "." << std::endl;
+			<< "\" started (in this process: no network)" << std::endl;
 }
 
 void Server::stop()
@@ -809,29 +805,6 @@ void Server::AsyncRunStep(float dtime, bool initial_step)
 		}
 	}
 
-
-#if USE_CURL
-	// send masterserver announce
-	{
-		float &counter = m_masterserver_timer;
-		if (!isSingleplayer() && (!counter || counter >= 300.0) &&
-				g_settings->getBool("server_announce")) {
-			ServerList::sendAnnounce(counter ? ServerList::AA_UPDATE :
-						ServerList::AA_START,
-					m_bind_addr.getPort(),
-					m_clients.getPlayerNames(),
-					m_uptime_counter->get(),
-					m_env->getGameTime(),
-					m_lag_gauge->get(),
-					m_gamespec.id,
-					Mapgen::getMapgenName(m_emerge->mgparams->mgtype),
-					m_modmgr->getMods(),
-					m_dedicated);
-			counter = 0.01;
-		}
-		counter += dtime;
-	}
-#endif
 
 	// Send queued particles
 	{
@@ -4247,59 +4220,6 @@ std::unique_ptr<PlayerSAO> Server::emergePlayer(const char *name, session_t peer
 	return playersao;
 }
 
-void dedicated_server_loop(Server &server, volatile std::sig_atomic_t &kill)
-{
-	verbosestream<<"dedicated_server_loop()"<<std::endl;
-
-	IntervalLimiter m_profiler_interval;
-
-	constexpr float steplen = 0.05f; // always 50 ms
-	const float profiler_print_interval = g_settings->getFloat("profiler_print_interval");
-
-	server.setStepSettings(Server::StepSettings{
-			g_settings->getFloat("dedicated_server_step"),
-			false
-		});
-
-	/*
-	 * The dedicated server loop only provides a way to main.cpp to kill the
-	 * server externally (bool &kill).
-	 */
-
-	for(;;) {
-		// This is kind of a hack but can be done like this
-		// because server.step() is very light
-		sleep_ms((int)(steplen*1000.0f));
-		server.step();
-
-		if (server.isShutdownRequested() || kill)
-			break;
-
-		/*
-			Profiler
-		*/
-		if (profiler_print_interval > 0) {
-			if (m_profiler_interval.step(steplen, profiler_print_interval)) {
-				infostream << "Profiler:" << std::endl;
-				g_profiler->print(infostream);
-				g_profiler->clear();
-			}
-		}
-	}
-
-	infostream << "Dedicated server quitting" << std::endl;
-#if USE_CURL
-	if (g_settings->getBool("server_announce"))
-		ServerList::sendAnnounce(ServerList::AA_DELETE,
-			server.m_bind_addr.getPort());
-#endif
-
-	if (profiler_print_interval > 0) {
-		infostream << "Profiler:" << std::endl;
-		g_profiler->print(infostream);
-		g_profiler->clear();
-	}
-}
 
 /*
  * Mod channels

@@ -10,7 +10,7 @@
 #include "gamedef.h"
 #include "content/subgames.h"
 #include "network/peerhandler.h"
-#include "network/socket.h"
+#include "network/address.h"
 #include "util/thread.h"
 #include "util/basic_macros.h"
 #include "util/metricsbackend.h"
@@ -186,7 +186,6 @@ public:
 		const std::string &path_world,
 		const SubgameSpec &gamespec,
 		bool simple_singleplayer_mode,
-		UDPSocket &&socket,
 		bool dedicated,
 		ChatInterface *iface = nullptr,
 		std::string *shutdown_errmsg = nullptr
@@ -690,7 +689,6 @@ private:
 	float m_time_of_day_send_timer = 0.0f;
 	float m_liquid_transform_timer = 0.0f;
 	float m_liquid_transform_every = 1.0f;
-	float m_masterserver_timer = 0.0f;
 	float m_emergethread_trigger_timer = 0.0f;
 	float m_savemap_timer = 0.0f;
 	IntervalLimiter m_map_timer_and_unload_interval;
@@ -828,4 +826,3 @@ private:
 
 	Shuts down when kill is set to true.
 */
-void dedicated_server_loop(Server &server, volatile std::sig_atomic_t &kill);

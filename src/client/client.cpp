@@ -425,19 +425,11 @@ void Client::connect(const Address &address, const std::string &address_name)
 	}
 	// (VoxHack: recording one, if that's on)
 	nhv_demo::record_begin(m_env.getLocalPlayer()->getName());
-	// NetHack Voxel: talking to the built-in local server, the socket only
-	// exists on this computer (127.0.0.1), never on the network
-	if (address.isLocalhost() && !address.isIPv6()) {
-		m_con.reset(con::createMTP(/*is_server=*/false,
-				UDPSocket::Create(Address(127, 0, 0, 1, 0)), this));
-	} else {
-		m_con.reset(con::createMTP(/*is_server=*/false,
-				UDPSocket::CreateEphemeral(address.isIPv6()), this));
-	}
+	// (VoxHack: the server's in this process, reached through memory - no
+	// network: network/connection.cpp)
+	m_con.reset(con::createLocal(/*is_server=*/false, this));
 
-	infostream << "Connecting to server at ";
-	address.print(infostream);
-	infostream << std::endl;
+	infostream << "Joining the local server" << std::endl;
 
 	m_con->Connect(address);
 
