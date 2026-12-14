@@ -167,6 +167,39 @@ enable_esc_dialog (Confirmation dialog before closing) bool true
 
 [*Actions and Keybindings]
 
+#    VoxHack: search (hold to keep searching; Ctrl: search a number of turns).
+keymap_nhv_search (VoxHack: search) key SYSTEM_SCANCODE_27
+
+#    VoxHack: pay the shopkeeper.
+keymap_nhv_pay (VoxHack: pay) key SYSTEM_SCANCODE_19
+
+#    VoxHack: look at what you aim at.
+keymap_nhv_look (VoxHack: look at) key MOUSE_BUTTON_2
+
+#    VoxHack: enhance your skills.
+keymap_nhv_enhance (VoxHack: enhance skills) key SYSTEM_SCANCODE_10
+
+#    VoxHack: pick up what's here.
+keymap_nhv_pickup (VoxHack: pick up) key SYSTEM_SCANCODE_9
+
+#    VoxHack: invoke the wielded item.
+keymap_nhv_invoke (VoxHack: invoke) key SYSTEM_SCANCODE_20
+
+#    VoxHack: the NetHackWiki viewer.
+keymap_nhv_wiki (VoxHack: NetHackWiki) key SYSTEM_SCANCODE_59
+
+#    VoxHack: NetHack's commands.
+keymap_nhv_commands (VoxHack: commands) key SYSTEM_SCANCODE_60|SYSTEM_SCANCODE_21
+
+#    VoxHack: ASCII mode on and off.
+keymap_nhv_ascii (VoxHack: ASCII mode) key SYSTEM_SCANCODE_61
+
+#    VoxHack: retro mode on and off.
+keymap_nhv_retro (VoxHack: retro mode) key SYSTEM_SCANCODE_64
+
+#    VoxHack: sprites flat or extruded.
+keymap_nhv_sprites (VoxHack: flat sprites) key SYSTEM_SCANCODE_65
+
 keymap_forward (Move forward) key SYSTEM_SCANCODE_26|GAMEPAD_AXIS_MINUS_1
 
 #    Will also disable autoforward, when active.

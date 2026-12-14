@@ -404,6 +404,9 @@ protected:
 
 	bool m_default_allowclose = true;
 	bool m_allowclose = true;
+	// VoxHack: nhv_click_outside[false] - a click beside the formspec
+	// doesn't close it (NetHack's questions: only Esc or a button answers)
+	bool m_nhv_click_outside = true;
 	bool m_lock = false;
 	v2u32 m_lockscreensize;
 
@@ -527,6 +530,7 @@ private:
 	void parseSetFocus(parserData *, const std::string &element);
 	void parseModel(parserData *data, const std::string &element);
 	void parseAllowClose(parserData *data, const std::string &element);
+	void parseNhvClickOutside(parserData *data, const std::string &element);
 
 	bool parseMiddleRect(const std::string &value, core::rect<s32> *parsed_rect);
 

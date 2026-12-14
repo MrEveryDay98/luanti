@@ -92,7 +92,9 @@ void set_default_settings()
 	// => Fall back to hardware detection.
 	settings->setDefault("touch_controls", bool_to_cstr(has_touch));
 #else
-	settings->setDefault("touch_controls", "auto");
+	// (VoxHack: off - "auto" turned a touchscreen laptop's mouse look
+	// off at the first touch)
+	settings->setDefault("touch_controls", "false");
 #endif
 	// Since GUI scaling shouldn't suddenly change during a session, we use
 	// hardware detection for "touch_gui" instead of switching based on the last

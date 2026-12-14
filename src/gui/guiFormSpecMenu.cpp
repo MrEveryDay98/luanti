@@ -3079,6 +3079,11 @@ void GUIFormSpecMenu::parseAllowClose(parserData *data, const std::string &eleme
 	m_allowclose = is_yes(element);
 }
 
+void GUIFormSpecMenu::parseNhvClickOutside(parserData *data, const std::string &element)
+{
+	m_nhv_click_outside = is_yes(element);
+}
+
 void GUIFormSpecMenu::removeAll()
 {
 	// Remove children
@@ -3151,6 +3156,7 @@ const std::unordered_map<std::string, std::function<void(GUIFormSpecMenu*, GUIFo
 		{"set_focus",              &GUIFormSpecMenu::parseSetFocus},
 		{"model",                  &GUIFormSpecMenu::parseModel},
 		{"allow_close",            &GUIFormSpecMenu::parseAllowClose},
+		{"nhv_click_outside",      &GUIFormSpecMenu::parseNhvClickOutside},
 };
 
 
@@ -3263,6 +3269,7 @@ void GUIFormSpecMenu::regenerateGui(v2u32 screensize)
 	m_dropdown_index_event.clear();
 
 	m_allowclose = m_default_allowclose;
+	m_nhv_click_outside = true;
 	m_bgnonfullscreen = true;
 	m_bgfullscreen = false;
 
@@ -4404,6 +4411,9 @@ bool GUIFormSpecMenu::remapClickOutside(const SEvent &event)
 {
 	// Don't remap a click outside the formspec to ESC when holding an item.
 	if (m_selected_item)
+		return false;
+	// (VoxHack: nor when the formspec says nhv_click_outside[false])
+	if (!m_nhv_click_outside)
 		return false;
 	return GUIModalMenu::remapClickOutside(event);
 }
