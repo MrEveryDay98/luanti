@@ -35,6 +35,8 @@ public:
 	void on_rightclickplayer(ServerActiveObject *player, ServerActiveObject *clicker);
 	s32 on_player_hpchange(ServerActiveObject *player, s32 hp_change,
 			const PlayerHPChangeReason &reason);
+	// VoxHack: core.registered_on_nhv_ui_events (player, json)
+	void on_nhvUiEvent(ServerActiveObject *player, const std::string &json);
 	void on_playerReceiveFields(ServerActiveObject *player,
 			const std::string &formname, const StringMap &fields);
 	void on_authplayer(const std::string &name, const std::string &ip, bool is_success);

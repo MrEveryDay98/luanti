@@ -2,13 +2,21 @@
 // nhv_ui.h). The proof of concept: RmlUi in the engine, drawing a test
 // panel (the setting nhv_ui_test) - its render interface (geometry,
 // textures, clipping), its system interface, and its text in the engine's
-// own fonts (the font bridge).
+// own fonts (the font bridge); screens sent by the server's Lua as trees of
+// nodes (TOCLIENT_NHV_UI), patched by id, their clicks sent back
+// (TOSERVER_NHV_UI_EVENT) - a host menu in the engine's menu stack while one
+// takes the mouse and keys, so the cursor's freed and the game paused just
+// as for a formspec.
 
 #include "nhv_ui.h"
 #include "client/client.h"
 #include "client/fontengine.h"
+#include "client/nhv_demo.h"
 #include "client/renderingengine.h"
 #include "client/texturesource.h"
+#include "gui/mainmenumanager.h"
+#include "gui/modalMenu.h"
+#include "util/string.h"
 #include "log.h"
 #include "porting.h"
 #include "settings.h"
@@ -24,6 +32,9 @@
 #include <RmlUi/Core/StringUtilities.h>
 #include <cmath>
 #include <cstring>
+#include <json/json.h>
+#include <map>
+#include <sstream>
 #include <memory>
 #include <unordered_set>
 #include <vector>
@@ -73,6 +84,8 @@ public:
 		m_tsrc = tsrc;
 		m_scissor_on = false;
 	}
+	// (pictures are loaded whenever RmlUi lays out - opening a screen too)
+	void setTextureSource(ITextureSource *tsrc) { m_tsrc = tsrc; }
 	void end()
 	{
 		if (m_driver)
@@ -487,6 +500,321 @@ p { margin-bottom: 6px; }
 </rml>
 )RML";
 
+// ------------------------------------------------------------- screens
+// One RmlUi document each, named by the server; the latest revision (every
+// open and patch: events carry it, and the server drops stale ones); keys
+// that click a button (a character -> the button's id).
+struct Screen {
+	Rml::ElementDocument *doc = nullptr;
+	s64 rev = 0;
+	bool capture = false;
+	u64 order = 0; // (opened when: the newest capturing one gets the keys)
+	std::map<std::string, std::string> keys;
+};
+static std::map<std::string, Screen> s_screens;
+static u64 s_opened_n = 0;
+static Rml::SharedPtr<Rml::StyleSheetContainer> s_sheet;
+static Client *s_client = nullptr;
+
+static const std::string *screen_of(Rml::ElementDocument *doc)
+{
+	for (const auto &it : s_screens) {
+		if (it.second.doc == doc)
+			return &it.first;
+	}
+	return nullptr;
+}
+
+static void send_event(const std::string &screen, const char *type, const std::string &id = "")
+{
+	auto it = s_screens.find(screen);
+	if (!s_client || it == s_screens.end())
+		return;
+	Json::Value ev;
+	ev["v"] = 1;
+	ev["screen"] = screen;
+	ev["rev"] = (Json::Int64)it->second.rev;
+	ev["type"] = type;
+	if (!id.empty())
+		ev["id"] = id;
+	Json::StreamWriterBuilder writer;
+	writer["indentation"] = "";
+	s_client->sendNhvUiEvent(Json::writeString(writer, ev));
+}
+
+// a click on a button (or in it): its screen, its id
+class ClickListener : public Rml::EventListener
+{
+public:
+	void ProcessEvent(Rml::Event &event) override
+	{
+		Rml::Element *el = event.GetTargetElement();
+		while (el && !el->HasAttribute("data-click"))
+			el = el->GetParentNode();
+		if (!el || el->IsClassSet("disabled"))
+			return;
+		if (const std::string *screen = screen_of(el->GetOwnerDocument()))
+			send_event(*screen, "click", el->GetId());
+	}
+};
+static ClickListener s_clicks;
+
+// Node trees: plain tables from Lua, made into elements. Text is only ever
+// text (a text node - never markup); classes, letters and digits only
+// (looks come from the stylesheet, the game's ui/*.rcss).
+static const std::unordered_set<std::string> NODE_TYPES = {
+	"panel", "row", "column", "stack", "scroll", "label", "image", "button", "spacer",
+};
+
+static std::string safe_classes(const Json::Value &v)
+{
+	if (!v.isString())
+		return "";
+	std::string s = v.asString();
+	for (char c : s) {
+		if (!(isalnum((unsigned char)c) || c == '-' || c == '_' || c == ' '))
+			return "";
+	}
+	return s;
+}
+
+static void set_text(Rml::ElementDocument *doc, Rml::Element *el, const std::string &text)
+{
+	while (el->GetNumChildren() > 0)
+		el->RemoveChild(el->GetFirstChild());
+	el->AppendChild(doc->CreateTextNode(text));
+}
+
+static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, int depth = 0)
+{
+	if (!n.isObject() || depth > 64)
+		return nullptr;
+	const std::string type = n.get("type", "panel").asString();
+	if (!NODE_TYPES.count(type)) {
+		warningstream << "[nhv_ui] unknown node type: " << type << std::endl;
+		return nullptr;
+	}
+	Rml::ElementPtr el = doc->CreateElement(type == "image" ? "img" : "div");
+	el->SetAttribute("data-type", type);
+	const std::string classes = safe_classes(n["class"]);
+	el->SetClassNames(classes.empty() ? type : type + " " + classes);
+	if (n["id"].isString())
+		el->SetId(n["id"].asString());
+	if (type == "image" && n["texture"].isString())
+		el->SetAttribute("src", n["texture"].asString());
+	if (type == "button")
+		el->SetAttribute("data-click", "1");
+	if (n["text"].isString())
+		set_text(doc, el.get(), n["text"].asString());
+	if (n["children"].isArray()) {
+		for (const Json::Value &child : n["children"]) {
+			if (Rml::ElementPtr c = build(doc, child, depth + 1))
+				el->AppendChild(std::move(c));
+		}
+	}
+	return el;
+}
+
+static void update_host();
+
+static void close_screen(const std::string &name)
+{
+	auto it = s_screens.find(name);
+	if (it == s_screens.end())
+		return;
+	if (it->second.doc)
+		it->second.doc->Close();
+	s_screens.erase(it);
+}
+
+static void op_open(const Json::Value &op)
+{
+	const std::string name = op["screen"].asString();
+	if (name.empty())
+		return;
+	close_screen(name);
+	Rml::ElementDocument *doc = s_context->LoadDocumentFromMemory(
+			"<rml><head></head><body></body></rml>", "nhv_screen");
+	if (!doc)
+		return;
+	if (s_sheet)
+		doc->SetStyleSheetContainer(s_sheet);
+	const std::string layer = safe_classes(op["layer"]);
+	doc->SetClassNames("layer-" + (layer.empty() ? std::string("modal") : layer));
+	if (Rml::ElementPtr tree = build(doc, op["tree"]))
+		doc->AppendChild(std::move(tree));
+	doc->AddEventListener(Rml::EventId::Click, &s_clicks);
+
+	Screen &s = s_screens[name];
+	s.doc = doc;
+	s.rev = op["rev"].asInt64();
+	s.capture = op.get("capture", true).asBool();
+	s.order = ++s_opened_n;
+	if (op["keys"].isObject()) {
+		for (const std::string &key : op["keys"].getMemberNames())
+			s.keys[key] = op["keys"][key].asString();
+	}
+	doc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+}
+
+// a node changed: its text, classes, picture, or children (all made again)
+static void op_patch(const Json::Value &op)
+{
+	auto it = s_screens.find(op["screen"].asString());
+	if (it == s_screens.end())
+		return;
+	Screen &s = it->second;
+	s.rev = op["rev"].asInt64();
+	Rml::Element *el = s.doc->GetElementById(op["id"].asString());
+	if (!el)
+		return;
+	if (op["text"].isString())
+		set_text(s.doc, el, op["text"].asString());
+	if (op.isMember("class")) {
+		const std::string type = el->GetAttribute<Rml::String>("data-type", "panel");
+		const std::string classes = safe_classes(op["class"]);
+		el->SetClassNames(classes.empty() ? type : type + " " + classes);
+	}
+	if (op["texture"].isString())
+		el->SetAttribute("src", op["texture"].asString());
+	if (op["children"].isArray()) {
+		while (el->GetNumChildren() > 0)
+			el->RemoveChild(el->GetFirstChild());
+		for (const Json::Value &child : op["children"]) {
+			if (Rml::ElementPtr c = build(s.doc, child))
+				el->AppendChild(std::move(c));
+		}
+	}
+}
+
+// the stylesheet (the game's ui/*.rcss, sent whole), for every screen; the
+// scale (the text size: what a dp is, in pixels - whole ones, pixel art)
+static void op_theme(const Json::Value &op)
+{
+	if (op["scale"].isNumeric())
+		s_context->SetDensityIndependentPixelRatio(
+				std::max(1.0f, std::round((float)op["scale"].asDouble())));
+	s_sheet = Rml::Factory::InstanceStyleSheetString(op["rcss"].asString());
+	for (auto &it : s_screens) {
+		if (s_sheet)
+			it.second.doc->SetStyleSheetContainer(s_sheet);
+	}
+}
+
+// ---------------------------------------------------------- host menu
+// In the engine's menu stack while a screen takes the mouse and keys: the
+// cursor freed, the game paused, input routed here - mouse to RmlUi; Esc a
+// close asked for; a screen's keys click its buttons; Enter clicks the
+// button with the focus. (Draws nothing itself: drawn with the HUD.)
+static Screen *top_capturing(std::string *name = nullptr)
+{
+	Screen *top = nullptr;
+	for (auto &it : s_screens) {
+		if (it.second.capture && (!top || it.second.order > top->order)) {
+			top = &it.second;
+			if (name)
+				*name = it.first;
+		}
+	}
+	return top;
+}
+
+class UiHostMenu;
+static UiHostMenu *s_host_menu = nullptr;
+
+class UiHostMenu : public GUIModalMenu
+{
+public:
+	UiHostMenu(gui::IGUIEnvironment *env) :
+		GUIModalMenu(env, env->getRootGUIElement(), -1, &g_menumgr, false)
+	{}
+	~UiHostMenu()
+	{
+		if (s_host_menu == this)
+			s_host_menu = nullptr;
+	}
+
+	void regenerateGui(v2u32 screensize) override
+	{
+		DesiredRect = core::rect<s32>(0, 0, screensize.X, screensize.Y);
+		recalculateAbsolutePosition(false);
+		Environment->setFocus(this);
+	}
+	void drawMenu() override {}
+
+	bool OnEvent(const SEvent &event) override
+	{
+		if (!s_context)
+			return false;
+		if (event.EventType == EET_MOUSE_INPUT_EVENT) {
+			const SEvent::SMouseInput &m = event.MouseInput;
+			const int mods = (m.Control ? Rml::Input::KM_CTRL : 0) |
+					(m.Shift ? Rml::Input::KM_SHIFT : 0);
+			s_context->ProcessMouseMove(m.X, m.Y, mods);
+			switch (m.Event) {
+			case EMIE_LMOUSE_PRESSED_DOWN: s_context->ProcessMouseButtonDown(0, mods); break;
+			case EMIE_LMOUSE_LEFT_UP: s_context->ProcessMouseButtonUp(0, mods); break;
+			case EMIE_RMOUSE_PRESSED_DOWN: s_context->ProcessMouseButtonDown(1, mods); break;
+			case EMIE_RMOUSE_LEFT_UP: s_context->ProcessMouseButtonUp(1, mods); break;
+			case EMIE_MMOUSE_PRESSED_DOWN: s_context->ProcessMouseButtonDown(2, mods); break;
+			case EMIE_MMOUSE_LEFT_UP: s_context->ProcessMouseButtonUp(2, mods); break;
+			case EMIE_MOUSE_WHEEL:
+				s_context->ProcessMouseWheel(Rml::Vector2f(0.0f, -m.Wheel), mods);
+				break;
+			default: break;
+			}
+			return true;
+		}
+		if (event.EventType == EET_KEY_INPUT_EVENT) {
+			const SEvent::SKeyInput &k = event.KeyInput;
+			if (!k.PressedDown)
+				return true;
+			std::string name;
+			Screen *top = top_capturing(&name);
+			if (!top)
+				return true;
+			if (k.Key == KEY_ESCAPE) {
+				send_event(name, "close_request");
+				return true;
+			}
+			if (k.Key == KEY_RETURN) {
+				Rml::Element *focus = s_context->GetFocusElement();
+				if (focus && focus->HasAttribute("data-click"))
+					send_event(name, "click", focus->GetId());
+				return true;
+			}
+			if (k.Char > 32) {
+				auto key = top->keys.find(wide_to_utf8(std::wstring(1, k.Char)));
+				if (key != top->keys.end())
+					send_event(name, "click", key->second);
+			}
+			return true;
+		}
+		return false;
+	}
+
+protected:
+	std::wstring getLabelByID(s32) override { return L""; }
+	std::string getNameByID(s32) override { return ""; }
+};
+
+// the host there while (and only while) a screen takes the mouse and keys
+// (not in a demo playing: its screens only shown - the demo's controls
+// keep the keys)
+static void update_host()
+{
+	const bool want = top_capturing() != nullptr && !nhv_demo::playing();
+	if (want && !s_host_menu) {
+		gui::IGUIEnvironment *env = RenderingEngine::get_raw_device()->getGUIEnvironment();
+		if (!env)
+			return;
+		s_host_menu = new UiHostMenu(env);
+		s_host_menu->drop(); // (its parent keeps it)
+	} else if (!want && s_host_menu) {
+		s_host_menu->quitMenu(); // (deletes it: the destructor forgets it)
+	}
+}
+
 static bool start(const core::dimension2du &size)
 {
 	Rml::SetRenderInterface(&s_render);
@@ -501,8 +829,42 @@ static bool start(const core::dimension2du &size)
 	return s_context != nullptr;
 }
 
+void receive(Client *client, const std::string &json)
+{
+	s_client = client;
+	s_render.setTextureSource(client->tsrc());
+	if (!s_started && !start(RenderingEngine::get_video_driver()->getScreenSize()))
+		return;
+	if (!s_context)
+		return;
+	Json::Value msg;
+	Json::CharReaderBuilder reader;
+	std::string errors;
+	std::istringstream in(json);
+	if (!Json::parseFromStream(reader, in, &msg, &errors) || !msg.isObject() ||
+			msg["v"].asInt() != 1 || !msg["ops"].isArray()) {
+		errorstream << "[nhv_ui] a message that can't be read: " << errors << std::endl;
+		return;
+	}
+	for (const Json::Value &op : msg["ops"]) {
+		const std::string kind = op["op"].asString();
+		if (kind == "open")
+			op_open(op);
+		else if (kind == "patch")
+			op_patch(op);
+		else if (kind == "close")
+			close_screen(op["screen"].asString());
+		else if (kind == "theme")
+			op_theme(op);
+		else
+			warningstream << "[nhv_ui] unknown operation: " << kind << std::endl;
+	}
+	update_host();
+}
+
 void draw(Client *client)
 {
+	s_client = client;
 	const bool test = g_settings->getBool("nhv_ui_test");
 	if (!s_started && !test)
 		return;
@@ -533,8 +895,8 @@ void draw(Client *client)
 	const Rml::Vector2i dims(size.Width, size.Height);
 	if (s_context->GetDimensions() != dims)
 		s_context->SetDimensions(dims);
-	s_context->Update();
 	s_render.begin(driver, client->tsrc());
+	s_context->Update();
 	s_context->Render();
 	s_render.end();
 
@@ -549,6 +911,10 @@ void shutdown()
 	if (!s_started)
 		return;
 	s_test_doc = nullptr;
+	s_screens.clear();
+	s_sheet.reset();
+	s_host_menu = nullptr; // (the GUI's own: gone with it)
+	s_client = nullptr;
 	s_context = nullptr;
 	Rml::Shutdown();
 	s_started = false;

@@ -710,7 +710,14 @@ enum ToClientCommand : u16
 			u8[len] serialized ParticleParameters
 	*/
 
-	TOCLIENT_NUM_MSG_TYPES = 0x65,
+	TOCLIENT_NHV_UI = 0x65,
+	/*
+		VoxHack: the new menu layer (client/nhv_ui) - screens opened,
+		patched, closed; its stylesheet. A batch of operations, JSON:
+		std::string (long) {"v": 1, "ops": [...]}
+	*/
+
+	TOCLIENT_NUM_MSG_TYPES = 0x66,
 };
 
 enum ToServerCommand : u16
@@ -920,7 +927,14 @@ enum ToServerCommand : u16
 		v2f32 max_fs_info
 	*/
 
-	TOSERVER_NUM_MSG_TYPES = 0x54,
+	TOSERVER_NHV_UI_EVENT = 0x54,
+	/*
+		VoxHack: something done on a screen of the new menu layer (a click,
+		a close asked for...), JSON:
+		std::string (long) {"v": 1, "screen": ..., "rev": ..., "type": ...}
+	*/
+
+	TOSERVER_NUM_MSG_TYPES = 0x55,
 };
 
 enum AuthMechanism

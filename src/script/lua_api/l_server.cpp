@@ -409,6 +409,17 @@ int ModApiServer::l_show_formspec(lua_State *L)
 	return 1;
 }
 
+// nhv_ui_send(playername, json)
+int ModApiServer::l_nhv_ui_send(lua_State *L)
+{
+	NO_MAP_LOCK_REQUIRED;
+	const char *playername = luaL_checkstring(L, 1);
+	size_t len;
+	const char *json = luaL_checklstring(L, 2, &len);
+	lua_pushboolean(L, getServer(L)->nhvUiSend(playername, std::string(json, len)));
+	return 1;
+}
+
 // get_current_modname()
 int ModApiServer::l_get_current_modname(lua_State *L)
 {
@@ -700,6 +711,7 @@ void ModApiServer::Initialize(lua_State *L, int top)
 	API_FCT(chat_send_all);
 	API_FCT(chat_send_player);
 	API_FCT(show_formspec);
+	API_FCT(nhv_ui_send);
 	API_FCT(sound_play);
 	API_FCT(sound_stop);
 	API_FCT(sound_fade);

@@ -1337,6 +1337,18 @@ void Server::handleCommand_NodeMetaFields(NetworkPacket* pkt)
 	}
 }
 
+// VoxHack: something done on a screen of the new menu layer
+void Server::handleCommand_NhvUiEvent(NetworkPacket *pkt)
+{
+	RemotePlayer *player = m_env->getPlayer(pkt->getPeerId());
+	if (!player)
+		return;
+	PlayerSAO *playersao = player->getPlayerSAO();
+	if (!playersao)
+		return;
+	m_script->on_nhvUiEvent(playersao, pkt->readLongString());
+}
+
 void Server::handleCommand_InventoryFields(NetworkPacket* pkt)
 {
 	session_t peer_id = pkt->getPeerId();

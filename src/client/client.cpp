@@ -1343,6 +1343,13 @@ void Client::sendNodemetaFields(v3s16 p, const std::string &formname,
 	Send(&pkt);
 }
 
+void Client::sendNhvUiEvent(const std::string &json)
+{
+	NetworkPacket pkt(TOSERVER_NHV_UI_EVENT, 0);
+	pkt.putLongString(json);
+	Send(&pkt);
+}
+
 void Client::sendInventoryFields(const std::string &formname,
 		const StringMap &fields)
 {

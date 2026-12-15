@@ -3490,6 +3490,19 @@ void Server::notifyPlayer(const char *name, const std::wstring &msg)
 	SendChatMessage(player->getPeerId(), ChatMessage(msg));
 }
 
+bool Server::nhvUiSend(const char *playername, const std::string &json)
+{
+	if (!m_env)
+		return false;
+	RemotePlayer *player = m_env->getPlayer(playername);
+	if (!player)
+		return false;
+	NetworkPacket pkt(TOCLIENT_NHV_UI, 0, player->getPeerId());
+	pkt.putLongString(json);
+	Send(&pkt);
+	return true;
+}
+
 bool Server::showFormspec(const char *playername, const std::string &formspec,
 	const std::string &formname)
 {

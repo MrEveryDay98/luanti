@@ -55,6 +55,9 @@ private:
 	// show_formspec(playername,formname,formspec)
 	static int l_show_formspec(lua_State *L);
 
+	// nhv_ui_send(playername, json) - VoxHack: the new menu layer
+	static int l_nhv_ui_send(lua_State *L);
+
 	// sound_play(spec, parameters)
 	static int l_sound_play(lua_State *L);
 

@@ -241,6 +241,7 @@ public:
 	void handleCommand_SrpBytesM(NetworkPacket* pkt);
 	void handleCommand_HaveMedia(NetworkPacket *pkt);
 	void handleCommand_UpdateClientInfo(NetworkPacket *pkt);
+	void handleCommand_NhvUiEvent(NetworkPacket *pkt);
 
 	void ProcessData(NetworkPacket *pkt);
 
@@ -368,6 +369,8 @@ public:
 	void addShutdownError(const ModError &e);
 
 	bool showFormspec(const char *name, const std::string &formspec, const std::string &formname);
+	// VoxHack: operations for the new menu layer, to a player's client (JSON)
+	bool nhvUiSend(const char *name, const std::string &json);
 	Map &getMap();
 	ServerEnvironment & getEnv() { return *m_env; }
 	v3f findSpawnPos();

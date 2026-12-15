@@ -188,6 +188,7 @@ public:
 	void handleCommand_ShowFormSpec(NetworkPacket* pkt);
 	void handleCommand_SpawnParticle(NetworkPacket* pkt);
 	void handleCommand_SpawnParticleBatch(NetworkPacket *pkt);
+	void handleCommand_NhvUi(NetworkPacket *pkt);
 	void handleCommand_AddParticleSpawner(NetworkPacket* pkt);
 	void handleCommand_DeleteParticleSpawner(NetworkPacket* pkt);
 	void handleCommand_HudAdd(NetworkPacket* pkt);
@@ -223,6 +224,8 @@ public:
 
 	void sendNodemetaFields(v3s16 p, const std::string &formname,
 		const StringMap &fields);
+	// VoxHack: something done on a screen of the new menu layer (nhv_ui)
+	void sendNhvUiEvent(const std::string &json);
 	void sendInventoryFields(const std::string &formname,
 		const StringMap &fields);
 	void sendInventoryAction(InventoryAction *a);

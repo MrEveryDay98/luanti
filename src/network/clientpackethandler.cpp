@@ -35,6 +35,7 @@
 #include "gettext.h"
 #include "skyparams.h"
 #include "particles.h"
+#include "client/nhv_ui/nhv_ui.h"
 #include <memory>
 #include <sstream>
 
@@ -989,6 +990,13 @@ void Client::handleCommand_ShowFormSpec(NetworkPacket* pkt)
 	event->show_formspec.formspec = new std::string(formspec);
 	event->show_formspec.formname = new std::string(formname);
 	m_client_event_queue.push(event);
+}
+
+// VoxHack: the new menu layer's operations (on the main thread, as every
+// message is handled: straight to it)
+void Client::handleCommand_NhvUi(NetworkPacket *pkt)
+{
+	nhv_ui::receive(this, pkt->readLongString());
 }
 
 void Client::handleCommand_SpawnParticle(NetworkPacket* pkt)

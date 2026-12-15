@@ -220,6 +220,17 @@ void ScriptApiPlayer::on_playerReceiveFields(ServerActiveObject *player,
 	runCallbacks(3, RUN_CALLBACKS_MODE_OR_SC);
 }
 
+void ScriptApiPlayer::on_nhvUiEvent(ServerActiveObject *player, const std::string &json)
+{
+	SCRIPTAPI_PRECHECKHEADER
+
+	lua_getglobal(L, "core");
+	lua_getfield(L, -1, "registered_on_nhv_ui_events");
+	objectrefGetOrCreate(L, player);
+	lua_pushlstring(L, json.c_str(), json.size());
+	runCallbacks(2, RUN_CALLBACKS_MODE_OR_SC);
+}
+
 void ScriptApiPlayer::on_authplayer(const std::string &name, const std::string &ip, bool is_success)
 {
 	SCRIPTAPI_PRECHECKHEADER
