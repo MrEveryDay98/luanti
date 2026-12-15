@@ -167,206 +167,108 @@ enable_esc_dialog (Confirmation dialog before closing) bool true
 
 [*Actions and Keybindings]
 
-#    VoxHack: search (hold to keep searching; Ctrl: search a number of turns).
-keymap_nhv_search (VoxHack: search) key SYSTEM_SCANCODE_27
-
-#    VoxHack: pay the shopkeeper.
-keymap_nhv_pay (VoxHack: pay) key SYSTEM_SCANCODE_19
-
-#    VoxHack: look at what you aim at.
-keymap_nhv_look (VoxHack: look at) key MOUSE_BUTTON_2
-
-#    VoxHack: enhance your skills.
-keymap_nhv_enhance (VoxHack: enhance skills) key SYSTEM_SCANCODE_10
-
-#    VoxHack: pick up what's here.
-keymap_nhv_pickup (VoxHack: pick up) key SYSTEM_SCANCODE_9
-
-#    VoxHack: invoke the wielded item.
-keymap_nhv_invoke (VoxHack: invoke) key SYSTEM_SCANCODE_20
-
-#    VoxHack: the NetHackWiki viewer.
-keymap_nhv_wiki (VoxHack: NetHackWiki) key SYSTEM_SCANCODE_59
-
-#    VoxHack: NetHack's commands.
-keymap_nhv_commands (VoxHack: commands) key SYSTEM_SCANCODE_60|SYSTEM_SCANCODE_21
-
-#    VoxHack: ASCII mode on and off.
-keymap_nhv_ascii (VoxHack: ASCII mode) key SYSTEM_SCANCODE_61
-
-#    VoxHack: retro mode on and off.
-keymap_nhv_retro (VoxHack: retro mode) key SYSTEM_SCANCODE_64
-
-#    VoxHack: sprites flat or extruded.
-keymap_nhv_sprites (VoxHack: flat sprites) key SYSTEM_SCANCODE_65
+#    (VoxHack: Luanti's keys that do nothing in VoxHack, or only in its
+#    editors - fly, noclip, hotbar slots 6-32, drop, the minimap, view range,
+#    debug and profiler... - are left out of this list: their defaults,
+#    src/defaultsettings.cpp, still apply)
 
 keymap_forward (Move forward) key SYSTEM_SCANCODE_26|GAMEPAD_AXIS_MINUS_1
 
-#    Will also disable autoforward, when active.
 keymap_backward (Move backward) key SYSTEM_SCANCODE_22|GAMEPAD_AXIS_PLUS_1
 
 keymap_left (Move left) key SYSTEM_SCANCODE_4|GAMEPAD_AXIS_MINUS_0
 
 keymap_right (Move right) key SYSTEM_SCANCODE_7|GAMEPAD_AXIS_PLUS_0
 
-keymap_jump (Jump) key SYSTEM_SCANCODE_44|GAMEPAD_BUTTON_0
+keymap_jump (Wait a turn, or hold to jump) key SYSTEM_SCANCODE_44|GAMEPAD_BUTTON_0
 
-#    Also used for climbing down and descending in water if aux1_descends is disabled.
-keymap_sneak (Sneak) key SYSTEM_SCANCODE_225|GAMEPAD_BUTTON_1
+#    Attack the monster nearest your crosshair.
+keymap_dig (Attack) key MOUSE_BUTTON_1|GAMEPAD_AXIS_PLUS_5
 
-#    Key for digging, punching or using something.
-#    (Note: The actual meaning might vary on a per-game basis.)
-keymap_dig (Dig/punch/use) key KEY_LBUTTON|GAMEPAD_AXIS_PLUS_5
+#    Tap: the obvious action for what you point at. Hold: the action wheel.
+keymap_place (Act, or hold for the action wheel) key MOUSE_BUTTON_3|GAMEPAD_AXIS_PLUS_4
 
-#    Key for placing an item/block or for using something.
-#    (Note: The actual meaning might vary on a per-game basis.)
-keymap_place (Place/use) key KEY_RBUTTON|GAMEPAD_AXIS_PLUS_4
+#    Held with a click: fire your quiver, or actions on yourself. Held with 1-5: your quick items.
+keymap_sneak (Shift: fire, act on yourself, quick items) key SYSTEM_SCANCODE_225|GAMEPAD_BUTTON_1
 
-keymap_inventory (Open inventory) key SYSTEM_SCANCODE_12|GAMEPAD_BUTTON_3
+keymap_aux1 (Weapon actions) key SYSTEM_SCANCODE_8|GAMEPAD_BUTTON_2
 
-#    Key for opening the pause menu in-game.
-#    Pressing the escape key always opens the pause menu.
+#    Hotbar key 1 (Shift: quick item 1, Ctrl: quick spell 1).
+keymap_slot1 (Fire) key SYSTEM_SCANCODE_30
+
+#    Hotbar key 2 (Shift: quick item 2, Ctrl: quick spell 2).
+keymap_slot2 (Kick) key SYSTEM_SCANCODE_31
+
+#    Hotbar key 3 (Shift: quick item 3, Ctrl: quick spell 3).
+keymap_slot3 (Zap) key SYSTEM_SCANCODE_32
+
+#    Hotbar key 4 (Shift: quick item 4, Ctrl: quick spell 4).
+keymap_slot4 (Spell) key SYSTEM_SCANCODE_33
+
+#    Hotbar key 5 (Shift: quick item 5, Ctrl: quick spell 5).
+keymap_slot5 (Eat) key SYSTEM_SCANCODE_34
+
+#    Hold to keep searching; Ctrl: search a number of turns.
+keymap_nhv_search (Search) key SYSTEM_SCANCODE_27
+
+keymap_nhv_pickup (Pick up) key SYSTEM_SCANCODE_9
+
+#    Pay the shopkeeper.
+keymap_nhv_pay (Pay) key SYSTEM_SCANCODE_19
+
+#    Look at what you aim at.
+keymap_nhv_look (Look at) key MOUSE_BUTTON_2
+
+#    Invoke the wielded item.
+keymap_nhv_invoke (Invoke) key SYSTEM_SCANCODE_20
+
+keymap_nhv_enhance (Enhance skills) key SYSTEM_SCANCODE_10
+
+keymap_inventory (Inventory) key SYSTEM_SCANCODE_12|GAMEPAD_BUTTON_3
+
+#    Type a NetHack command or keys; Enter does it.
+keymap_chat (NetHack command line) key SYSTEM_SCANCODE_23
+
+keymap_nhv_commands (NetHack's commands) key SYSTEM_SCANCODE_60|SYSTEM_SCANCODE_21
+
+keymap_zoom (Overhead map) key SYSTEM_SCANCODE_29|GAMEPAD_BUTTON_11
+
+keymap_nhv_wiki (NetHackWiki) key SYSTEM_SCANCODE_59
+
+keymap_console (Message log) key SYSTEM_SCANCODE_67
+
+#    Escape always opens the pause menu too.
 keymap_pause (Open pause menu) key GAMEPAD_BUTTON_6
 
-#    Key for moving fast in fast mode.
-keymap_aux1 (Aux1) key SYSTEM_SCANCODE_8|GAMEPAD_BUTTON_2
+keymap_camera_mode (First or third person) key SYSTEM_SCANCODE_6
 
-keymap_chat (Open chat) key SYSTEM_SCANCODE_23
+keymap_nhv_ascii (ASCII mode) key SYSTEM_SCANCODE_61
 
-#    Key for opening the chat window to type commands.
-keymap_cmd (Command) key SYSTEM_SCANCODE_56
+keymap_nhv_retro (Retro mode) key SYSTEM_SCANCODE_64
 
-#    Key for opening the chat window to type local commands.
-keymap_cmd_local (Local command) key SYSTEM_SCANCODE_55
+#    Sprites flat or extruded.
+keymap_nhv_sprites (Flat sprites) key SYSTEM_SCANCODE_65
 
-keymap_rangeselect (Toggle unlimited view range) key
+keymap_toggle_hud (Hide the HUD) key SYSTEM_SCANCODE_58
 
-keymap_freemove (Toggle fly) key SYSTEM_SCANCODE_14|GAMEPAD_BUTTON_13
-
-keymap_pitchmove (Toggle pitchmove) key
-
-keymap_fastmove (Toggle fast) key SYSTEM_SCANCODE_13
-
-keymap_noclip (Toggle noclip) key SYSTEM_SCANCODE_11
-
-keymap_hotbar_next (Hotbar: select next item) key SYSTEM_SCANCODE_17|GAMEPAD_BUTTON_10
-
-keymap_hotbar_previous (Hotbar: select previous item) key SYSTEM_SCANCODE_5|GAMEPAD_BUTTON_9
-
-keymap_mute (Mute) key SYSTEM_SCANCODE_16
-
-keymap_increase_volume (Increase volume) key
-
-keymap_decrease_volume (Decrease volume) key
-
-keymap_autoforward (Toggle automatic forward) key
-
-keymap_cinematic (Toggle cinematic mode) key
-
-keymap_minimap (Toggle minimap) key SYSTEM_SCANCODE_25|GAMEPAD_BUTTON_4
+keymap_fullscreen (Fullscreen) key SYSTEM_SCANCODE_68
 
 keymap_screenshot (Screenshot) key SYSTEM_SCANCODE_69|GAMEPAD_BUTTON_14
 
-keymap_fullscreen (Toggle fullscreen) key SYSTEM_SCANCODE_68
+keymap_mute (Mute) key SYSTEM_SCANCODE_16
 
-keymap_drop (Drop item) key SYSTEM_SCANCODE_20|GAMEPAD_BUTTON_12
+keymap_increase_volume (Volume up) key
 
-keymap_zoom (Zoom) key SYSTEM_SCANCODE_29|GAMEPAD_BUTTON_11
+keymap_decrease_volume (Volume down) key
 
+#    Gamepad: turn left.
 keymap_camera_yaw_left (Look left) key GAMEPAD_AXIS_MINUS_2
+
 keymap_camera_yaw_right (Look right) key GAMEPAD_AXIS_PLUS_2
+
 keymap_camera_pitch_up (Look up) key GAMEPAD_AXIS_MINUS_3
+
 keymap_camera_pitch_down (Look down) key GAMEPAD_AXIS_PLUS_3
-
-keymap_toggle_hud (Toggle HUD) key SYSTEM_SCANCODE_58
-
-keymap_toggle_chat (Toggle chat log) key SYSTEM_SCANCODE_59
-
-keymap_console (Toggle large chat console) key SYSTEM_SCANCODE_67
-
-keymap_toggle_fog (Toggle fog) key
-
-keymap_toggle_debug (Toggle debug info) key SYSTEM_SCANCODE_62
-
-#    Key for toggling the display of the profiler. Used for development.
-keymap_toggle_profiler (Toggle profiler) key SYSTEM_SCANCODE_63
-
-#    Key for toggling the display of mapblock boundaries.
-keymap_toggle_block_bounds (Toggle block bounds) key
-
-keymap_camera_mode (Toggle camera mode) key SYSTEM_SCANCODE_6
-
-keymap_increase_viewing_range_min (Increase view range) key SYSTEM_SCANCODE_46
-
-keymap_decrease_viewing_range_min (Decrease view range) key SYSTEM_SCANCODE_45
-
-#    Modifier key bind for closing your world.
-#    Requires ESC + the selected key to work.
-keymap_close_world (Return to Main Menu) key
-
-keymap_slot1 (Hotbar slot 1) key SYSTEM_SCANCODE_30
-
-keymap_slot2 (Hotbar slot 2) key SYSTEM_SCANCODE_31
-
-keymap_slot3 (Hotbar slot 3) key SYSTEM_SCANCODE_32
-
-keymap_slot4 (Hotbar slot 4) key SYSTEM_SCANCODE_33
-
-keymap_slot5 (Hotbar slot 5) key SYSTEM_SCANCODE_34
-
-keymap_slot6 (Hotbar slot 6) key SYSTEM_SCANCODE_35
-
-keymap_slot7 (Hotbar slot 7) key SYSTEM_SCANCODE_36
-
-keymap_slot8 (Hotbar slot 8) key SYSTEM_SCANCODE_37
-
-keymap_slot9 (Hotbar slot 9) key SYSTEM_SCANCODE_38
-
-keymap_slot10 (Hotbar slot 10) key SYSTEM_SCANCODE_39
-
-keymap_slot11 (Hotbar slot 11) key
-
-keymap_slot12 (Hotbar slot 12) key
-
-keymap_slot13 (Hotbar slot 13) key
-
-keymap_slot14 (Hotbar slot 14) key
-
-keymap_slot15 (Hotbar slot 15) key
-
-keymap_slot16 (Hotbar slot 16) key
-
-keymap_slot17 (Hotbar slot 17) key
-
-keymap_slot18 (Hotbar slot 18) key
-
-keymap_slot19 (Hotbar slot 19) key
-
-keymap_slot20 (Hotbar slot 20) key
-
-keymap_slot21 (Hotbar slot 21) key
-
-keymap_slot22 (Hotbar slot 22) key
-
-keymap_slot23 (Hotbar slot 23) key
-
-keymap_slot24 (Hotbar slot 24) key
-
-keymap_slot25 (Hotbar slot 25) key
-
-keymap_slot26 (Hotbar slot 26) key
-
-keymap_slot27 (Hotbar slot 27) key
-
-keymap_slot28 (Hotbar slot 28) key
-
-keymap_slot29 (Hotbar slot 29) key
-
-keymap_slot30 (Hotbar slot 30) key
-
-keymap_slot31 (Hotbar slot 31) key
-
-keymap_slot32 (Hotbar slot 32) key
 
 [*Keyboard and Mouse]
 
