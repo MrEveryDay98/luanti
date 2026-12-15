@@ -210,6 +210,25 @@ namespace gui
 
 			inline s32 getAscender() const { return font_metrics.ascender; }
 
+			//! VoxHack (RmlUi's text, client/nhv_ui): a character's picture
+			//! without drawing it - the glyph page it's on, where on the page,
+			//! and where it goes from the pen (x) and the baseline (y, down);
+			//! the fallback font's for one this font hasn't. false: no
+			//! picture (a space...) - the pen still moves on by advance.
+			struct NhvGlyph {
+				video::ITexture *texture = nullptr;
+				core::recti source;
+				core::vector2di offset;
+				s32 advance = 0;
+			};
+			bool nhvGetGlyph(char32_t c, NhvGlyph &out) const;
+			//! (pages made or added to since, sent to the GPU: before drawing)
+			void nhvUploadGlyphs() const;
+			s32 nhvKerning(char32_t c, char32_t previous) const { return getKerning(c, previous).X; }
+			s32 nhvAscender() const { return font_metrics.ascender / 64; }
+			s32 nhvDescender() const { return -font_metrics.descender / 64; }
+			u32 nhvLineHeight() const { return getLineHeight(); }
+
 		protected:
 			bool use_monochrome;
 			bool use_hinting;

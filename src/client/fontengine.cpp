@@ -73,6 +73,7 @@ void FontEngine::clearCache()
 		}
 		font_cache_it.clear();
 	}
+	m_nhv_generation++;
 }
 
 gui::IGUIFont *FontEngine::getFont(FontSpec spec)
@@ -96,8 +97,10 @@ gui::IGUIFont *FontEngine::getFont(FontSpec spec, bool may_fail)
 
 	RecursiveMutexAutoLock l(m_font_mutex);
 
+	// (VoxHack: exact pixel sizes kept apart from scaled ones)
+	const unsigned int key = spec.nhv_exact_px ? (spec.size | 0x80000000u) : spec.size;
 	const auto &cache = m_font_cache[spec.getHash()];
-	auto it = cache.find(spec.size);
+	auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -109,7 +112,7 @@ gui::IGUIFont *FontEngine::getFont(FontSpec spec, bool may_fail)
 		throw BaseException(err);
 	}
 
-	m_font_cache[spec.getHash()][spec.size] = font;
+	m_font_cache[spec.getHash()][key] = font;
 
 	return font;
 }
@@ -260,7 +263,8 @@ gui::IGUIFont *FontEngine::initFont(FontSpec spec)
 		setting_suffix.append("_italic");
 
 	// Font size in pixels for FreeType
-	u32 size = rangelim(spec.size * RenderingEngine::getDisplayDensity() *
+	u32 size = spec.nhv_exact_px ? rangelim(spec.size, 1U, 500U) :
+			rangelim(spec.size * RenderingEngine::getDisplayDensity() *
 			g_settings->getFloat("gui_scaling"), 1U, 500U);
 
 	// Constrain the font size to a certain multiple, if necessary

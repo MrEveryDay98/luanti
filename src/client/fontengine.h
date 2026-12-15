@@ -72,6 +72,10 @@ struct FontSpec {
 	bool bold;
 	bool italic;
 	bool allow_server_media = true;
+	/// VoxHack: size in screen pixels as it is - not scaled by the display
+	/// density or gui_scaling (RmlUi's text: client/nhv_ui); still snapped
+	/// to the font's *font_size_divisible_by
+	bool nhv_exact_px = false;
 };
 
 class FontEngine
@@ -91,6 +95,10 @@ public:
 		FontSpec spec(font_size, mode, m_default_bold, m_default_italic);
 		return getFont(spec);
 	}
+
+	/// VoxHack: goes up whenever the fonts are made again (a font setting
+	/// changed...): fonts got before then, and their glyph pages, are gone
+	u32 nhvGeneration() const { return m_nhv_generation; }
 
 	/** get text height for a specific font */
 	unsigned int getTextHeight(const FontSpec &spec);
@@ -156,6 +164,8 @@ public:
 
 private:
 	gui::IGUIFont *getFont(FontSpec spec, bool may_fail);
+
+	u32 m_nhv_generation = 0;
 
 	/** update content of font cache in case of a setting change made it invalid */
 	void updateCache();

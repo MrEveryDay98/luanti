@@ -467,6 +467,38 @@ void CGUITTFont::reset_images()
 	update_load_flags();
 }
 
+bool CGUITTFont::nhvGetGlyph(char32_t c, NhvGlyph &out) const
+{
+	out = NhvGlyph();
+	out.advance = getWidthFromCharacter(c);
+	if (InvisibleChars.find(c) != std::u32string::npos)
+		return false;
+	const u32 n = getGlyphIndexByChar(c);
+	if (n > 0) {
+		const SGUITTGlyph &glyph = Glyphs[n - 1];
+		if (glyph.source_rect.getArea() == 0)
+			return false;
+		out.texture = Glyph_Pages[glyph.glyph_page]->texture;
+		out.source = glyph.source_rect;
+		out.offset = core::vector2di(glyph.offset.X, -glyph.offset.Y);
+		return out.texture != nullptr;
+	}
+	if (auto *fb = dynamic_cast<CGUITTFont *>(fallback.get())) {
+		const s32 advance = out.advance;
+		const bool found = fb->nhvGetGlyph(c, out);
+		out.advance = advance;
+		return found;
+	}
+	return false;
+}
+
+void CGUITTFont::nhvUploadGlyphs() const
+{
+	update_glyph_pages();
+	if (auto *fb = dynamic_cast<CGUITTFont *>(fallback.get()))
+		fb->nhvUploadGlyphs();
+}
+
 void CGUITTFont::update_glyph_pages() const
 {
 	for (u32 i = 0; i != Glyph_Pages.size(); ++i)
