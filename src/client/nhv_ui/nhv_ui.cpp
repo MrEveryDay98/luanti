@@ -545,6 +545,8 @@ struct Screen {
 static std::map<std::string, Screen> s_screens;
 static u64 s_opened_n = 0;
 static Rml::SharedPtr<Rml::StyleSheetContainer> s_sheet;
+static float s_scale = 1.0f; // (the theme's: the text size)
+static bool s_smooth = false; // (the theme's: not pixel art)
 static Client *s_client = nullptr;
 
 static const std::string *screen_of(Rml::ElementDocument *doc)
@@ -1207,15 +1209,29 @@ static void op_patch(const Json::Value &op)
 
 // the stylesheet (the game's ui/*.rcss, sent whole), for every screen; the
 // scale (the text size: what a dp is, in pixels - whole ones, pixel art)
+// - or, smooth, any, grown with the menus' size and the display's density as
+// the engine's own menus are
+static void update_scale()
+{
+	float dp = std::max(1.0f, std::round(s_scale));
+	if (s_smooth)
+		dp = rangelim(s_scale * g_settings->getFloat("gui_scaling") *
+				RenderingEngine::getDisplayDensity(), 0.5f, 8.0f);
+	s_context->SetDensityIndependentPixelRatio(dp); // (nothing, if it's that now)
+}
+
 static void op_theme(const Json::Value &op)
 {
 	if (op["scale"].isNumeric())
-		s_context->SetDensityIndependentPixelRatio(
-				std::max(1.0f, std::round((float)op["scale"].asDouble())));
+		s_scale = (float)op["scale"].asDouble();
+	s_smooth = op["smooth"].asBool();
+	update_scale();
 	s_sheet = Rml::Factory::InstanceStyleSheetString(op["rcss"].asString());
+	// (the screens open now: one each - RmlUi tells only the first document
+	// to take a sheet that it's new, the rest would keep their old looks)
 	for (auto &it : s_screens) {
-		if (s_sheet)
-			it.second.doc->SetStyleSheetContainer(s_sheet);
+		if (auto sheet = Rml::Factory::InstanceStyleSheetString(op["rcss"].asString()))
+			it.second.doc->SetStyleSheetContainer(sheet);
 	}
 }
 
@@ -1614,7 +1630,12 @@ void draw(Client *client)
 		s_font_generation = g_fontengine->nhvGeneration();
 		s_glyph_pages.clear();
 		Rml::ReleaseTextures();
+		// (another font, other widths: every text measured and laid out again)
+		s_applying = true;
+		Rml::ReleaseFontResources();
+		s_applying = false;
 	}
+	update_scale();
 
 	// (faded out: closed now)
 	const u64 now = porting::getTimeMs();
