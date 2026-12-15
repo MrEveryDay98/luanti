@@ -61,6 +61,11 @@ private:
 	/// FIXME: Layering is already managed by `GUIModalMenu` (`g_menumgr`), hence this
 	/// variable should be removed in long-term.
 	GUIFormSpecMenu *m_formspec = nullptr;
+	// (VoxHack: a demo playing - a menu it recorded: a slot of its own, out
+	// of the menu stack - shown, but the keys and the mouse stay the demo's)
+	GUIFormSpecMenu *m_nhv_demo_fs = nullptr;
+	GUIFormSpecMenu *&nhvSlot();
+	void nhvViewOnly();
 
 	bool handleEmptyFormspec(const std::string &formspec, const std::string &formname);
 

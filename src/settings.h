@@ -210,6 +210,14 @@ public:
 	bool setEntry(const std::string &name, const void *entry,
 		bool set_group);
 	bool set(const std::string &name, const std::string &value);
+
+	// VoxHack: a setting set on another thread (the server's Lua, in
+	// singleplayer) has its change callbacks run on the main thread, at its
+	// next nhvRunDeferredCallbacks - the engine's callbacks (fonts, the HUD's
+	// and menus' scale, the window...) aren't made for another thread.
+	// nhvSetMainThread: the thread calling it is the main one from now on.
+	static void nhvSetMainThread();
+	void nhvRunDeferredCallbacks();
 	bool setDefault(const std::string &name, const std::string &value);
 	bool setGroup(const std::string &name, const Settings &group);
 	bool setBool(const std::string &name, bool value);
@@ -285,6 +293,8 @@ private:
 	std::string m_end_tag;
 
 	mutable std::mutex m_callback_mutex;
+	// (VoxHack: settings set on another thread, their callbacks still to run)
+	mutable std::vector<std::string> m_nhv_deferred;
 
 	// All methods that access m_settings/m_defaults directly should lock this.
 	mutable std::mutex m_mutex;

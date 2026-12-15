@@ -242,13 +242,34 @@ void GameFormSpec::deleteFormspec()
 		m_formspec->drop();
 		m_formspec = nullptr;
 	}
+	if (m_nhv_demo_fs) {
+		m_nhv_demo_fs->drop();
+		m_nhv_demo_fs = nullptr;
+	}
 }
 
 void GameFormSpec::reset()
 {
 	if (m_formspec)
 		m_formspec->quitMenu();
+	if (m_nhv_demo_fs)
+		m_nhv_demo_fs->quitMenu();
 	deleteFormspec();
+}
+
+// (VoxHack: a demo playing - where the menus it recorded go: their own slot,
+// so the pause menu (Esc: to leave it) doesn't take their place)
+GUIFormSpecMenu *&GameFormSpec::nhvSlot()
+{
+	return nhv_demo::playing() ? m_nhv_demo_fs : m_formspec;
+}
+
+// (and out of the menu stack: drawn, but the keys still the demo's - Space,
+// W, S, Esc - not the menu's, which no one's there to answer)
+void GameFormSpec::nhvViewOnly()
+{
+	if (nhv_demo::playing() && m_nhv_demo_fs)
+		g_menumgr.deletingMenu(m_nhv_demo_fs);
 }
 
 bool GameFormSpec::handleEmptyFormspec(const std::string &formspec, const std::string &formname)
@@ -266,6 +287,12 @@ bool GameFormSpec::handleEmptyFormspec(const std::string &formspec, const std::s
 
 void GameFormSpec::showFormSpec(const std::string &formspec, const std::string &formname)
 {
+	// (VoxHack: a demo playing - a recorded menu closed: only its own)
+	if (formspec.empty() && nhv_demo::playing()) {
+		if (m_nhv_demo_fs && (formname.empty() || formname == m_nhv_demo_fs->getName()))
+			m_nhv_demo_fs->quitMenu();
+		return;
+	}
 	if (handleEmptyFormspec(formspec, formname))
 		return;
 
@@ -275,10 +302,12 @@ void GameFormSpec::showFormSpec(const std::string &formspec, const std::string &
 		new TextDestPlayerInventory(m_client, formname);
 
 	// Replace the currently open formspec
-	GUIFormSpecMenu::create(m_formspec, m_client, m_rendering_engine->get_gui_env(),
+	GUIFormSpecMenu *&slot = nhvSlot();
+	GUIFormSpecMenu::create(slot, m_client, m_rendering_engine->get_gui_env(),
 		fs_src, txt_dst, m_client->getFormspecPrepend(),
 		m_client->getSoundManager());
-	m_formspec->setName(formname);
+	slot->setName(formname);
+	nhvViewOnly();
 }
 
 void GameFormSpec::showCSMFormSpec(const std::string &formspec, const std::string &formname)
@@ -377,12 +406,14 @@ void GameFormSpec::showPlayerInventory(const std::string *fs_override)
 
 	TextDest *txt_dst = new TextDestPlayerInventory(m_client);
 
-	GUIFormSpecMenu::create(m_formspec, m_client, m_rendering_engine->get_gui_env(),
+	GUIFormSpecMenu *&slot = nhvSlot(); // (VoxHack: a demo's - nhvSlot)
+	GUIFormSpecMenu::create(slot, m_client, m_rendering_engine->get_gui_env(),
 		fs_src.get(), txt_dst, m_client->getFormspecPrepend(),
 		m_client->getSoundManager());
 
-	m_formspec->setFormSpec(fs_src->getForm(), inventoryloc);
+	slot->setFormSpec(fs_src->getForm(), inventoryloc);
 	fs_src.release(); // owned by GUIFormSpecMenu
+	nhvViewOnly();
 	// (VoxHack: recording a demo - you opened it: the server never hears)
 	nhv_demo::record_inventory_opened();
 }
@@ -644,6 +675,11 @@ void GameFormSpec::update()
 	   1. Delete formspec menu reference if menu was removed
 	   2. Else, make sure formspec menu is on top
 	*/
+	// (VoxHack: a demo's recorded menu, closed: let go of)
+	if (m_nhv_demo_fs && m_nhv_demo_fs->getReferenceCount() == 1) {
+		m_nhv_demo_fs->drop();
+		m_nhv_demo_fs = nullptr;
+	}
 	if (!m_formspec)
 		return;
 

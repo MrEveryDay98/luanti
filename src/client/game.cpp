@@ -621,6 +621,8 @@ bool Game::startup(volatile std::sig_atomic_t *kill,
 		GameErrorData &errordata,
 		ChatBackend *chat_backend)
 {
+	// (VoxHack: settings set by the server's Lua - their callbacks run here)
+	Settings::nhvSetMainThread();
 
 	// "cache"
 	m_rendering_engine        = rendering_engine;
@@ -819,6 +821,8 @@ void Game::run()
 			}
 		}
 
+		// (VoxHack: settings the server's Lua set - their callbacks, here)
+		g_settings->nhvRunDeferredCallbacks();
 		processClientEvents(&cam_view_target);
 		updateDebugState();
 		// Update camera here so it is in-sync with CAO position
@@ -2501,6 +2505,11 @@ inline void Game::step(f32 dtime)
 
 	if (!m_is_paused)
 		client->step(dtime);
+	// (VoxHack: paused, the server's messages still come - a menu of the
+	// game's over the paused game is still answered and updated. Not a demo
+	// playing: paused, it's stopped.)
+	else if (!nhv_demo::playing())
+		client->nhvReceive();
 }
 
 static void pauseNodeAnimation(PausedNodesList &paused, scene::ISceneNode *node) {

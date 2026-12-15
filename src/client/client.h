@@ -145,6 +145,8 @@ public:
 		timed out.
 	*/
 	void step(float dtime);
+	// (VoxHack: only the messages that came - the game paused)
+	void nhvReceive() { ReceiveAll(); }
 
 	/*
 	 * Command Handlers

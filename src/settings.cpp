@@ -19,6 +19,7 @@
 #include <cctype>
 #include <set>
 #include <algorithm>
+#include <thread>
 
 // multi-line settings begin and end with this string (on its own line)
 #define MULTILINE_MARKER "\"\"\""
@@ -1100,9 +1101,37 @@ void Settings::removeSecureSettings()
 	}
 }
 
+// (VoxHack: the main thread - none until Game::startup says)
+static std::thread::id s_nhv_main_thread;
+
+void Settings::nhvSetMainThread()
+{
+	s_nhv_main_thread = std::this_thread::get_id();
+}
+
+void Settings::nhvRunDeferredCallbacks()
+{
+	std::vector<std::string> names;
+	{
+		MutexAutoLock lock(m_callback_mutex);
+		names.swap(m_nhv_deferred);
+	}
+	for (const std::string &name : names)
+		doCallbacks(name);
+}
+
 void Settings::doCallbacks(const std::string &name) const
 {
 	MutexAutoLock lock(m_callback_mutex);
+
+	// (VoxHack: from another thread - later, on the main one)
+	if (s_nhv_main_thread != std::thread::id() &&
+			std::this_thread::get_id() != s_nhv_main_thread) {
+		if (m_callbacks.count(name) && std::find(m_nhv_deferred.begin(),
+				m_nhv_deferred.end(), name) == m_nhv_deferred.end())
+			m_nhv_deferred.push_back(name);
+		return;
+	}
 
 	SettingsCallbackMap::const_iterator it_cbks = m_callbacks.find(name);
 	if (it_cbks != m_callbacks.end()) {
