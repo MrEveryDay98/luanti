@@ -525,7 +525,8 @@ static const std::string *screen_of(Rml::ElementDocument *doc)
 	return nullptr;
 }
 
-static void send_event(const std::string &screen, const char *type, const std::string &id = "")
+static void send_event(const std::string &screen, const char *type, const std::string &id = "",
+		const char *value = nullptr)
 {
 	auto it = s_screens.find(screen);
 	if (!s_client || it == s_screens.end())
@@ -537,24 +538,47 @@ static void send_event(const std::string &screen, const char *type, const std::s
 	ev["type"] = type;
 	if (!id.empty())
 		ev["id"] = id;
+	if (value)
+		ev["value"] = value;
 	Json::StreamWriterBuilder writer;
 	writer["indentation"] = "";
 	s_client->sendNhvUiEvent(Json::writeString(writer, ev));
 }
 
-// a click on a button (or in it): its screen, its id
+// What a control does, clicked or its key pressed: a toggle flips at once
+// (its class "checked") and says so - a change, "true" or "false"; a button
+// or a link, a click.
+static void activate(const std::string &screen, Rml::Element *el)
+{
+	if (el->IsClassSet("disabled"))
+		return;
+	if (el->HasAttribute("data-toggle")) {
+		const bool on = !el->IsClassSet("checked");
+		el->SetClass("checked", on);
+		send_event(screen, "change", el->GetId(), on ? "true" : "false");
+	} else {
+		send_event(screen, "click", el->GetId());
+	}
+}
+
+static bool is_control(Rml::Element *el)
+{
+	return el->HasAttribute("data-click") || el->HasAttribute("data-toggle");
+}
+
+// a click on a control (or in it)
 class ClickListener : public Rml::EventListener
 {
 public:
 	void ProcessEvent(Rml::Event &event) override
 	{
 		Rml::Element *el = event.GetTargetElement();
-		while (el && !el->HasAttribute("data-click"))
+		while (el && !is_control(el))
 			el = el->GetParentNode();
-		if (!el || el->IsClassSet("disabled"))
+		if (!el)
 			return;
 		if (const std::string *screen = screen_of(el->GetOwnerDocument()))
-			send_event(*screen, "click", el->GetId());
+			activate(*screen, el);
 	}
 };
 static ClickListener s_clicks;
@@ -563,8 +587,55 @@ static ClickListener s_clicks;
 // text (a text node - never markup); classes, letters and digits only
 // (looks come from the stylesheet, the game's ui/*.rcss).
 static const std::unordered_set<std::string> NODE_TYPES = {
-	"panel", "row", "column", "stack", "scroll", "label", "image", "button", "spacer",
+	"panel", "row", "column", "stack", "scroll", "list", "label", "span", "link", "image",
+	"button", "toggle", "bar", "spacer",
 };
+
+// a colour, "#rgb" ... "#rrggbbaa" only
+static bool safe_colour(const Json::Value &v)
+{
+	if (!v.isString())
+		return false;
+	const std::string s = v.asString();
+	if (s.size() < 4 || s.size() > 9 || s[0] != '#')
+		return false;
+	for (size_t i = 1; i < s.size(); i++) {
+		if (!isxdigit((unsigned char)s[i]))
+			return false;
+	}
+	return true;
+}
+
+// a bar's fill (value 0 ... 1)
+static void set_bar(Rml::Element *bar, double value)
+{
+	Rml::Element *fill = bar->GetNumChildren() > 0 ? bar->GetChild(0) : nullptr;
+	if (fill) {
+		const double v = std::max(0.0, std::min(1.0, value));
+		fill->SetProperty("width", std::to_string(v * 100.0) + "%");
+	}
+}
+
+// what a node can say about itself, on opening or patched
+static void set_looks(Rml::Element *el, const Json::Value &n)
+{
+	if (safe_colour(n["color"]))
+		el->SetProperty("color", n["color"].asString());
+	if (n["width"].isNumeric())
+		el->SetProperty("width", std::to_string(n["width"].asDouble()) + "dp");
+	if (n["height"].isNumeric())
+		el->SetProperty("height", std::to_string(n["height"].asDouble()) + "dp");
+	// (a place - for something the stylesheet positions: a HUD panel placed
+	// by the layout round it)
+	if (n["left"].isNumeric())
+		el->SetProperty("left", std::to_string(n["left"].asDouble()) + "dp");
+	if (n["top"].isNumeric())
+		el->SetProperty("top", std::to_string(n["top"].asDouble()) + "dp");
+	if (n["checked"].isBool())
+		el->SetClass("checked", n["checked"].asBool());
+	if (n["value"].isNumeric() && el->GetAttribute<Rml::String>("data-type", "") == "bar")
+		set_bar(el, n["value"].asDouble());
+}
 
 static std::string safe_classes(const Json::Value &v)
 {
@@ -580,6 +651,12 @@ static std::string safe_classes(const Json::Value &v)
 
 static void set_text(Rml::ElementDocument *doc, Rml::Element *el, const std::string &text)
 {
+	// (a bar's text is its second child, over its fill)
+	if (el->GetAttribute<Rml::String>("data-type", "") == "bar") {
+		if (el->GetNumChildren() > 1)
+			set_text(doc, el->GetChild(1), text);
+		return;
+	}
 	while (el->GetNumChildren() > 0)
 		el->RemoveChild(el->GetFirstChild());
 	el->AppendChild(doc->CreateTextNode(text));
@@ -594,7 +671,8 @@ static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, in
 		warningstream << "[nhv_ui] unknown node type: " << type << std::endl;
 		return nullptr;
 	}
-	Rml::ElementPtr el = doc->CreateElement(type == "image" ? "img" : "div");
+	const char *tag = type == "image" ? "img" : (type == "span" || type == "link") ? "span" : "div";
+	Rml::ElementPtr el = doc->CreateElement(tag);
 	el->SetAttribute("data-type", type);
 	const std::string classes = safe_classes(n["class"]);
 	el->SetClassNames(classes.empty() ? type : type + " " + classes);
@@ -602,8 +680,19 @@ static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, in
 		el->SetId(n["id"].asString());
 	if (type == "image" && n["texture"].isString())
 		el->SetAttribute("src", n["texture"].asString());
-	if (type == "button")
+	if (type == "button" || type == "link")
 		el->SetAttribute("data-click", "1");
+	if (type == "toggle")
+		el->SetAttribute("data-toggle", "1");
+	if (type == "bar") {
+		Rml::ElementPtr fill = doc->CreateElement("div");
+		fill->SetClassNames("bar-fill");
+		el->AppendChild(std::move(fill));
+		Rml::ElementPtr text = doc->CreateElement("div");
+		text->SetClassNames("bar-text");
+		el->AppendChild(std::move(text));
+	}
+	set_looks(el.get(), n);
 	if (n["text"].isString())
 		set_text(doc, el.get(), n["text"].asString());
 	if (n["children"].isArray()) {
@@ -617,14 +706,29 @@ static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, in
 
 static void update_host();
 
-static void close_screen(const std::string &name)
+// screens fading out: gone from s_screens (nothing done on them counts any
+// more), closed when the fade's over
+struct Fading {
+	Rml::ElementDocument *doc;
+	u64 until_ms;
+};
+static std::vector<Fading> s_fading;
+
+static void close_screen(const std::string &name, double fade_out = 0)
 {
 	auto it = s_screens.find(name);
 	if (it == s_screens.end())
 		return;
-	if (it->second.doc)
-		it->second.doc->Close();
+	Rml::ElementDocument *doc = it->second.doc;
 	s_screens.erase(it);
+	if (!doc)
+		return;
+	if (fade_out > 0) {
+		doc->Animate("opacity", Rml::Property(0.0f, Rml::Unit::NUMBER), (float)fade_out);
+		s_fading.push_back({doc, porting::getTimeMs() + (u64)(fade_out * 1000)});
+	} else {
+		doc->Close();
+	}
 }
 
 static void op_open(const Json::Value &op)
@@ -655,6 +759,14 @@ static void op_open(const Json::Value &op)
 			s.keys[key] = op["keys"][key].asString();
 	}
 	doc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+	// (a panel - part of the HUD - behind the rest)
+	if (layer == "panel")
+		doc->PushToBack();
+	if (op["fade_in"].isNumeric() && op["fade_in"].asDouble() > 0) {
+		const Rml::Property clear(0.0f, Rml::Unit::NUMBER);
+		doc->Animate("opacity", Rml::Property(1.0f, Rml::Unit::NUMBER),
+				(float)op["fade_in"].asDouble(), Rml::Tween{}, 1, true, 0.0f, &clear);
+	}
 }
 
 // a node changed: its text, classes, picture, or children (all made again)
@@ -677,6 +789,7 @@ static void op_patch(const Json::Value &op)
 	}
 	if (op["texture"].isString())
 		el->SetAttribute("src", op["texture"].asString());
+	set_looks(el, op);
 	if (op["children"].isArray()) {
 		while (el->GetNumChildren() > 0)
 			el->RemoveChild(el->GetFirstChild());
@@ -704,8 +817,20 @@ static void op_theme(const Json::Value &op)
 // ---------------------------------------------------------- host menu
 // In the engine's menu stack while a screen takes the mouse and keys: the
 // cursor freed, the game paused, input routed here - mouse to RmlUi; Esc a
-// close asked for; a screen's keys click its buttons; Enter clicks the
-// button with the focus. (Draws nothing itself: drawn with the HUD.)
+// close asked for; a screen's keys work its controls (a character, or
+// "Enter" - after the control with the focus, if any). (Draws nothing
+// itself: drawn with the HUD.)
+static void press_key(const std::string &name, Screen &s, const std::string &key)
+{
+	auto it = s.keys.find(key);
+	if (it == s.keys.end())
+		return;
+	if (Rml::Element *el = s.doc->GetElementById(it->second))
+		activate(name, el);
+	else
+		send_event(name, "click", it->second);
+}
+
 static Screen *top_capturing(std::string *name = nullptr)
 {
 	Screen *top = nullptr;
@@ -779,15 +904,14 @@ public:
 			}
 			if (k.Key == KEY_RETURN) {
 				Rml::Element *focus = s_context->GetFocusElement();
-				if (focus && focus->HasAttribute("data-click"))
-					send_event(name, "click", focus->GetId());
+				if (focus && is_control(focus) && focus->GetOwnerDocument() == top->doc)
+					activate(name, focus);
+				else
+					press_key(name, *top, "Enter");
 				return true;
 			}
-			if (k.Char > 32) {
-				auto key = top->keys.find(wide_to_utf8(std::wstring(1, k.Char)));
-				if (key != top->keys.end())
-					send_event(name, "click", key->second);
-			}
+			if (k.Char > 32)
+				press_key(name, *top, wide_to_utf8(std::wstring(1, k.Char)));
 			return true;
 		}
 		return false;
@@ -853,7 +977,7 @@ void receive(Client *client, const std::string &json)
 		else if (kind == "patch")
 			op_patch(op);
 		else if (kind == "close")
-			close_screen(op["screen"].asString());
+			close_screen(op["screen"].asString(), op["fade_out"].asDouble());
 		else if (kind == "theme")
 			op_theme(op);
 		else
@@ -892,6 +1016,17 @@ void draw(Client *client)
 		Rml::ReleaseTextures();
 	}
 
+	// (faded out: closed now)
+	const u64 now = porting::getTimeMs();
+	for (size_t i = 0; i < s_fading.size();) {
+		if (now >= s_fading[i].until_ms) {
+			s_fading[i].doc->Close();
+			s_fading.erase(s_fading.begin() + i);
+		} else {
+			i++;
+		}
+	}
+
 	const Rml::Vector2i dims(size.Width, size.Height);
 	if (s_context->GetDimensions() != dims)
 		s_context->SetDimensions(dims);
@@ -912,6 +1047,7 @@ void shutdown()
 		return;
 	s_test_doc = nullptr;
 	s_screens.clear();
+	s_fading.clear();
 	s_sheet.reset();
 	s_host_menu = nullptr; // (the GUI's own: gone with it)
 	s_client = nullptr;
