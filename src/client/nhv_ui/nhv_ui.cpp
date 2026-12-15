@@ -11,6 +11,7 @@
 #include "nhv_ui.h"
 #include "client/client.h"
 #include "client/fontengine.h"
+#include "client/keycode.h"
 #include "client/nhv_demo.h"
 #include "client/renderingengine.h"
 #include "client/texturesource.h"
@@ -30,6 +31,8 @@
 #include <RmlUi/Core/FontEngineInterface.h>
 #include <RmlUi/Core/MeshUtilities.h>
 #include <RmlUi/Core/StringUtilities.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 #include <cmath>
 #include <cstring>
 #include <json/json.h>
@@ -510,6 +513,12 @@ struct Screen {
 	bool capture = false;
 	u64 order = 0; // (opened when: the newest capturing one gets the keys)
 	std::map<std::string, std::string> keys;
+	bool pause = false; // (the game paused under it, as by the pause menu)
+	bool dismiss_local = false; // (a click beside its panel closes it)
+	bool pass_keys = false; // (a key it has no use for goes to the server)
+	// (keys closing it: a key setting's name - "keymap_nhv_wiki", whatever
+	// it's bound to - or a key's, "KEY_F2")
+	std::vector<std::string> close_keys;
 };
 static std::map<std::string, Screen> s_screens;
 static u64 s_opened_n = 0;
@@ -525,11 +534,51 @@ static const std::string *screen_of(Rml::ElementDocument *doc)
 	return nullptr;
 }
 
+// a control's value, as text: a text field's text, a slider's number, a
+// choice's place in its list (from 1), a toggle's "true" or "false", tabs'
+// tab (from 1), a key's setting value ("SYSTEM_SCANCODE_59"); "" if it isn't
+// a control with a value
+static std::string value_of(Rml::Element *el)
+{
+	const std::string type = el->GetAttribute<Rml::String>("data-type", "");
+	if (type == "textinput" || type == "slider")
+		return static_cast<Rml::ElementFormControl *>(el)->GetValue();
+	if (type == "choice")
+		return std::to_string(static_cast<Rml::ElementFormControlSelect *>(el)->GetSelection() + 1);
+	if (type == "toggle")
+		return el->IsClassSet("checked") ? "true" : "false";
+	if (type == "tabs")
+		return el->GetAttribute<Rml::String>("data-selected", "1");
+	if (type == "keycapture")
+		return el->GetAttribute<Rml::String>("data-key", "");
+	return "";
+}
+
+// (sent with everything done: as a formspec's fields and dropdowns are -
+// not toggles or tabs, which (as its checkboxes and tabs) say when changed)
+static bool has_value(Rml::Element *el)
+{
+	const std::string type = el->GetAttribute<Rml::String>("data-type", "");
+	return type == "textinput" || type == "slider" || type == "choice" || type == "keycapture";
+}
+
+static void collect_values(Rml::Element *el, Json::Value &out)
+{
+	if (has_value(el) && !el->GetId().empty())
+		out[el->GetId()] = value_of(el);
+	for (int i = 0; i < el->GetNumChildren(); i++)
+		collect_values(el->GetChild(i), out);
+}
+
+// (true while the server's operations are applied: what they change - a
+// text set, a choice made - isn't sent back as if done by the player)
+static bool s_applying = false;
+
 static void send_event(const std::string &screen, const char *type, const std::string &id = "",
-		const char *value = nullptr)
+		const char *value = nullptr, const Json::Value *extra = nullptr)
 {
 	auto it = s_screens.find(screen);
-	if (!s_client || it == s_screens.end())
+	if (!s_client || it == s_screens.end() || s_applying)
 		return;
 	Json::Value ev;
 	ev["v"] = 1;
@@ -540,6 +589,15 @@ static void send_event(const std::string &screen, const char *type, const std::s
 		ev["id"] = id;
 	if (value)
 		ev["value"] = value;
+	if (extra) {
+		for (const std::string &k : extra->getMemberNames())
+			ev[k] = (*extra)[k];
+	}
+	// (every control's value with it, as a formspec's fields are)
+	Json::Value values(Json::objectValue);
+	if (it->second.doc)
+		collect_values(it->second.doc, values);
+	ev["values"] = values;
 	Json::StreamWriterBuilder writer;
 	writer["indentation"] = "";
 	s_client->sendNhvUiEvent(Json::writeString(writer, ev));
@@ -548,6 +606,41 @@ static void send_event(const std::string &screen, const char *type, const std::s
 // What a control does, clicked or its key pressed: a toggle flips at once
 // (its class "checked") and says so - a change, "true" or "false"; a button
 // or a link, a click.
+// tabs: one of its pages shown (from 1), its button marked
+static void select_tab(Rml::Element *tabs, int index)
+{
+	if (tabs->GetNumChildren() < 2)
+		return;
+	Rml::Element *bar = tabs->GetChild(0), *pages = tabs->GetChild(1);
+	const int n = pages->GetNumChildren();
+	if (n == 0)
+		return;
+	index = std::max(1, std::min(n, index));
+	tabs->SetAttribute("data-selected", std::to_string(index));
+	for (int i = 0; i < n; i++) {
+		pages->GetChild(i)->SetClass("hidden", i + 1 != index);
+		if (i < bar->GetNumChildren())
+			bar->GetChild(i)->SetClass("selected", i + 1 == index);
+	}
+}
+
+static Rml::Element *tabs_of(Rml::Element *el)
+{
+	while (el && el->GetAttribute<Rml::String>("data-type", "") != "tabs")
+		el = el->GetParentNode();
+	return el;
+}
+
+// (the key capture waiting for a key, if any)
+static Rml::Element *s_listening = nullptr;
+
+static void stop_listening()
+{
+	if (s_listening)
+		s_listening->SetClass("listening", false);
+	s_listening = nullptr;
+}
+
 static void activate(const std::string &screen, Rml::Element *el)
 {
 	if (el->IsClassSet("disabled"))
@@ -556,6 +649,21 @@ static void activate(const std::string &screen, Rml::Element *el)
 		const bool on = !el->IsClassSet("checked");
 		el->SetClass("checked", on);
 		send_event(screen, "change", el->GetId(), on ? "true" : "false");
+	} else if (el->HasAttribute("data-tab")) {
+		// (switched here at once - then said)
+		if (Rml::Element *tabs = tabs_of(el)) {
+			select_tab(tabs, el->GetAttribute<int>("data-tab", 1));
+			const std::string v = value_of(tabs);
+			send_event(screen, "change", tabs->GetId(), v.c_str());
+		}
+	} else if (el->HasAttribute("data-keycapture")) {
+		// (the next key pressed is its new key; again, or Esc, and it isn't)
+		const bool was = s_listening == el;
+		stop_listening();
+		if (!was) {
+			s_listening = el;
+			el->SetClass("listening", true);
+		}
 	} else {
 		send_event(screen, "click", el->GetId());
 	}
@@ -563,7 +671,8 @@ static void activate(const std::string &screen, Rml::Element *el)
 
 static bool is_control(Rml::Element *el)
 {
-	return el->HasAttribute("data-click") || el->HasAttribute("data-toggle");
+	return el->HasAttribute("data-click") || el->HasAttribute("data-toggle") ||
+			el->HasAttribute("data-tab") || el->HasAttribute("data-keycapture");
 }
 
 // a click on a control (or in it)
@@ -572,23 +681,52 @@ class ClickListener : public Rml::EventListener
 public:
 	void ProcessEvent(Rml::Event &event) override
 	{
-		Rml::Element *el = event.GetTargetElement();
+		Rml::Element *target = event.GetTargetElement();
+		Rml::Element *el = target;
 		while (el && !is_control(el))
 			el = el->GetParentNode();
-		if (!el)
+		if (!el) {
+			// (beside everything on it - its page itself: a screen closed by
+			// that, if it's one that is)
+			Rml::ElementDocument *doc = target ? target->GetOwnerDocument() : nullptr;
+			const std::string *screen = doc ? screen_of(doc) : nullptr;
+			if (screen && target == doc && s_screens[*screen].dismiss_local)
+				send_event(*screen, "close_request");
 			return;
+		}
 		if (const std::string *screen = screen_of(el->GetOwnerDocument()))
 			activate(*screen, el);
 	}
 };
 static ClickListener s_clicks;
 
+// a slider moved, a choice made, a text field typed in (one that says so:
+// live - the rest go with what's done next): a change
+class ChangeListener : public Rml::EventListener
+{
+public:
+	void ProcessEvent(Rml::Event &event) override
+	{
+		Rml::Element *el = event.GetTargetElement();
+		if (!el || s_applying)
+			return;
+		const std::string type = el->GetAttribute<Rml::String>("data-type", "");
+		if (type != "slider" && type != "choice" && !(type == "textinput" && el->HasAttribute("data-live")))
+			return;
+		if (const std::string *screen = screen_of(el->GetOwnerDocument())) {
+			const std::string v = value_of(el);
+			send_event(*screen, "change", el->GetId(), v.c_str());
+		}
+	}
+};
+static ChangeListener s_changes;
+
 // Node trees: plain tables from Lua, made into elements. Text is only ever
 // text (a text node - never markup); classes, letters and digits only
 // (looks come from the stylesheet, the game's ui/*.rcss).
 static const std::unordered_set<std::string> NODE_TYPES = {
-	"panel", "row", "column", "stack", "scroll", "list", "label", "span", "link", "image",
-	"button", "toggle", "bar", "spacer",
+	"panel", "row", "column", "stack", "scroll", "list", "grid", "label", "span", "link", "image",
+	"button", "toggle", "bar", "spacer", "textinput", "slider", "choice", "tabs", "keycapture",
 };
 
 // a colour, "#rgb" ... "#rrggbbaa" only
@@ -637,6 +775,65 @@ static void set_looks(Rml::Element *el, const Json::Value &n)
 		set_bar(el, n["value"].asDouble());
 }
 
+static std::string num_text(const Json::Value &v)
+{
+	std::ostringstream os;
+	os << v.asDouble();
+	return os.str();
+}
+
+// a choice's list: its entries' text (only ever text)
+static void set_options(Rml::ElementDocument *doc, Rml::Element *el, const Json::Value &options)
+{
+	auto *select = static_cast<Rml::ElementFormControlSelect *>(el);
+	select->RemoveAll();
+	int i = 0;
+	for (const Json::Value &o : options) {
+		Rml::ElementPtr opt = doc->CreateElement("option");
+		opt->SetAttribute("value", std::to_string(++i));
+		opt->AppendChild(doc->CreateTextNode(o.asString()));
+		select->Add(std::move(opt));
+	}
+}
+
+// a control's value and what goes with it (after its children are made):
+// value (a text field's text, a slider's number, a choice's or tabs' place
+// from 1), options (a choice's list), key (a key capture's), disabled
+static void set_value(Rml::ElementDocument *doc, Rml::Element *el, const Json::Value &n)
+{
+	const std::string type = el->GetAttribute<Rml::String>("data-type", "");
+	const Json::Value &v = n["value"];
+	if (type == "textinput" && v.isString())
+		static_cast<Rml::ElementFormControl *>(el)->SetValue(v.asString());
+	else if (type == "slider" && v.isNumeric())
+		static_cast<Rml::ElementFormControl *>(el)->SetValue(num_text(v));
+	else if (type == "choice") {
+		if (n["options"].isArray())
+			set_options(doc, el, n["options"]);
+		if (v.isNumeric())
+			static_cast<Rml::ElementFormControlSelect *>(el)->SetSelection(v.asInt() - 1);
+	} else if (type == "tabs" && v.isNumeric()) {
+		select_tab(el, v.asInt());
+	}
+	if (type == "keycapture" && n["key"].isString())
+		el->SetAttribute("data-key", n["key"].asString());
+	if (n["disabled"].isBool()) {
+		const bool off = n["disabled"].asBool();
+		el->SetClass("disabled", off);
+		if (type == "textinput" || type == "slider" || type == "choice")
+			static_cast<Rml::ElementFormControl *>(el)->SetDisabled(off);
+	}
+}
+
+// a grid's cells: columns across (its children's widths)
+static void lay_grid(Rml::Element *el)
+{
+	const int cols = std::max(1, el->GetAttribute<int>("data-columns", 1));
+	const std::string w = std::to_string(100.0 / cols) + "%";
+	for (int i = 0; i < el->GetNumChildren(); i++)
+		el->GetChild(i)->SetProperty("width", w);
+}
+
 static std::string safe_classes(const Json::Value &v)
 {
 	if (!v.isString())
@@ -671,9 +868,26 @@ static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, in
 		warningstream << "[nhv_ui] unknown node type: " << type << std::endl;
 		return nullptr;
 	}
-	const char *tag = type == "image" ? "img" : (type == "span" || type == "link") ? "span" : "div";
+	const char *tag = type == "image" ? "img" : (type == "span" || type == "link") ? "span" :
+			(type == "textinput" || type == "slider") ? "input" : type == "choice" ? "select" : "div";
 	Rml::ElementPtr el = doc->CreateElement(tag);
 	el->SetAttribute("data-type", type);
+	if (type == "textinput") {
+		el->SetAttribute("type", "text");
+		if (n["max_length"].isNumeric())
+			el->SetAttribute("maxlength", n["max_length"].asInt());
+		if (n["live"].asBool())
+			el->SetAttribute("data-live", "1");
+	} else if (type == "slider") {
+		el->SetAttribute("type", "range");
+		el->SetAttribute("min", n["min"].isNumeric() ? num_text(n["min"]) : "0");
+		el->SetAttribute("max", n["max"].isNumeric() ? num_text(n["max"]) : "100");
+		el->SetAttribute("step", n["step"].isNumeric() ? num_text(n["step"]) : "1");
+	} else if (type == "keycapture") {
+		el->SetAttribute("data-keycapture", "1");
+	} else if (type == "grid") {
+		el->SetAttribute("data-columns", n["columns"].isNumeric() ? n["columns"].asInt() : 2);
+	}
 	const std::string classes = safe_classes(n["class"]);
 	el->SetClassNames(classes.empty() ? type : type + " " + classes);
 	if (n["id"].isString())
@@ -693,14 +907,50 @@ static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, in
 		el->AppendChild(std::move(text));
 	}
 	set_looks(el.get(), n);
-	if (n["text"].isString())
+	if (n["text"].isString() && type != "textinput" && type != "slider" && type != "choice")
 		set_text(doc, el.get(), n["text"].asString());
-	if (n["children"].isArray()) {
+	if (type == "tabs") {
+		// tabs: {type = "tab", title = ..., children = {...}} each - a bar of
+		// their buttons, and their pages (one shown)
+		Rml::ElementPtr bar = doc->CreateElement("div");
+		bar->SetClassNames("tab-bar");
+		Rml::ElementPtr pages = doc->CreateElement("div");
+		pages->SetClassNames("tab-pages");
+		int i = 0;
+		if (n["children"].isArray()) {
+			for (const Json::Value &tab : n["children"]) {
+				if (!tab.isObject())
+					continue;
+				Rml::ElementPtr button = doc->CreateElement("div");
+				button->SetClassNames("tab-button");
+				button->SetAttribute("data-tab", ++i);
+				button->AppendChild(doc->CreateTextNode(tab["title"].asString()));
+				if (tab["id"].isString())
+					button->SetId(tab["id"].asString());
+				bar->AppendChild(std::move(button));
+				Rml::ElementPtr page = doc->CreateElement("div");
+				page->SetClassNames("tab-page");
+				if (tab["children"].isArray()) {
+					for (const Json::Value &child : tab["children"]) {
+						if (Rml::ElementPtr c = build(doc, child, depth + 2))
+							page->AppendChild(std::move(c));
+					}
+				}
+				pages->AppendChild(std::move(page));
+			}
+		}
+		el->AppendChild(std::move(bar));
+		el->AppendChild(std::move(pages));
+		select_tab(el.get(), 1);
+	} else if (n["children"].isArray()) {
 		for (const Json::Value &child : n["children"]) {
 			if (Rml::ElementPtr c = build(doc, child, depth + 1))
 				el->AppendChild(std::move(c));
 		}
 	}
+	if (type == "grid")
+		lay_grid(el.get());
+	set_value(doc, el.get(), n);
 	return el;
 }
 
@@ -743,6 +993,8 @@ static void close_screen(const std::string &name, double fade_out = 0)
 	s_screens.erase(it);
 	if (!doc)
 		return;
+	if (s_listening && s_listening->GetOwnerDocument() == doc)
+		s_listening = nullptr;
 	if (fade_out > 0) {
 		doc->Animate("opacity", Rml::Property(0.0f, Rml::Unit::NUMBER), (float)fade_out);
 		s_fading.push_back({doc, porting::getTimeMs() + (u64)(fade_out * 1000)});
@@ -769,6 +1021,7 @@ static void op_open(const Json::Value &op)
 	if (Rml::ElementPtr tree = build(doc, op["tree"]))
 		doc->AppendChild(std::move(tree));
 	doc->AddEventListener(Rml::EventId::Click, &s_clicks);
+	doc->AddEventListener(Rml::EventId::Change, &s_changes);
 
 	Screen &s = s_screens[name];
 	s.doc = doc;
@@ -778,6 +1031,13 @@ static void op_open(const Json::Value &op)
 	if (op["keys"].isObject()) {
 		for (const std::string &key : op["keys"].getMemberNames())
 			s.keys[key] = op["keys"][key].asString();
+	}
+	s.pause = op["pause"].asBool();
+	s.dismiss_local = op["dismiss"].asString() == "local";
+	s.pass_keys = op["pass_keys"].asBool();
+	if (op["close_keys"].isArray()) {
+		for (const Json::Value &k : op["close_keys"])
+			s.close_keys.push_back(k.asString());
 	}
 	doc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
 	// (a panel - part of the HUD - behind the rest)
@@ -819,14 +1079,18 @@ static void op_patch(const Json::Value &op)
 	if (op["texture"].isString())
 		el->SetAttribute("src", op["texture"].asString());
 	set_looks(el, op);
-	if (op["children"].isArray()) {
+	const std::string type = el->GetAttribute<Rml::String>("data-type", "");
+	if (op["children"].isArray() && type != "tabs") {
 		while (el->GetNumChildren() > 0)
 			el->RemoveChild(el->GetFirstChild());
 		for (const Json::Value &child : op["children"]) {
 			if (Rml::ElementPtr c = build(s.doc, child))
 				el->AppendChild(std::move(c));
 		}
+		if (type == "grid")
+			lay_grid(el);
 	}
+	set_value(s.doc, el, op);
 }
 
 // the stylesheet (the game's ui/*.rcss, sent whole), for every screen; the
@@ -849,15 +1113,72 @@ static void op_theme(const Json::Value &op)
 // close asked for; a screen's keys work its controls (a character, or
 // "Enter" - after the control with the focus, if any). (Draws nothing
 // itself: drawn with the HUD.)
-static void press_key(const std::string &name, Screen &s, const std::string &key)
+static bool press_key(const std::string &name, Screen &s, const std::string &key)
 {
 	auto it = s.keys.find(key);
 	if (it == s.keys.end())
-		return;
+		return false;
 	if (Rml::Element *el = s.doc->GetElementById(it->second))
 		activate(name, el);
 	else
 		send_event(name, "click", it->second);
+	return true;
+}
+
+// the text field with the focus in a screen, if any
+static Rml::Element *text_focus(Screen &s)
+{
+	Rml::Element *focus = s_context ? s_context->GetFocusElement() : nullptr;
+	if (focus && focus->GetOwnerDocument() == s.doc &&
+			focus->GetAttribute<Rml::String>("data-type", "") == "textinput")
+		return focus;
+	return nullptr;
+}
+
+// a key one of a screen's closing keys
+static bool closes(const Screen &s, const KeyPress &kp)
+{
+	for (const std::string &k : s.close_keys) {
+		if (k.compare(0, 7, "keymap_") == 0 ? keySettingHasMatch(k, kp) : KeyPress(k) == kp)
+			return true;
+	}
+	return false;
+}
+
+// (a key's own, editing a text field: RmlUi's)
+static Rml::Input::KeyIdentifier rml_key(EKEY_CODE key)
+{
+	switch (key) {
+	case KEY_BACK: return Rml::Input::KI_BACK;
+	case KEY_DELETE: return Rml::Input::KI_DELETE;
+	case KEY_LEFT: return Rml::Input::KI_LEFT;
+	case KEY_RIGHT: return Rml::Input::KI_RIGHT;
+	case KEY_HOME: return Rml::Input::KI_HOME;
+	case KEY_END: return Rml::Input::KI_END;
+	case KEY_KEY_A: return Rml::Input::KI_A;
+	case KEY_KEY_C: return Rml::Input::KI_C;
+	case KEY_KEY_V: return Rml::Input::KI_V;
+	case KEY_KEY_X: return Rml::Input::KI_X;
+	case KEY_KEY_Z: return Rml::Input::KI_Z;
+	default: return Rml::Input::KI_UNKNOWN;
+	}
+}
+
+// LB / RB: the screen's (first) tabs, the one before or after
+static void step_tabs(const std::string &name, Screen &top, int by)
+{
+	Rml::ElementList found;
+	top.doc->GetElementsByClassName(found, "tabs");
+	if (found.empty())
+		return;
+	Rml::Element *tabs = found[0];
+	const int n = tabs->GetNumChildren() > 1 ? tabs->GetChild(1)->GetNumChildren() : 0;
+	if (n < 2)
+		return;
+	const int cur = tabs->GetAttribute<int>("data-selected", 1);
+	select_tab(tabs, (cur - 1 + by + n) % n + 1);
+	const std::string v = value_of(tabs);
+	send_event(name, "change", tabs->GetId(), v.c_str());
 }
 
 static Screen *top_capturing(std::string *name = nullptr)
@@ -892,10 +1213,18 @@ static void navigate(Screen &top, Rml::Input::KeyIdentifier key, bool shift)
 static void press_enter(const std::string &name, Screen &top)
 {
 	Rml::Element *focus = s_context->GetFocusElement();
-	if (focus && is_control(focus) && focus->GetOwnerDocument() == top.doc)
+	const bool mine = focus && focus->GetOwnerDocument() == top.doc;
+	const std::string type = mine ? focus->GetAttribute<Rml::String>("data-type", "") : "";
+	if (type == "textinput") {
+		const std::string v = value_of(focus);
+		send_event(name, "submit", focus->GetId(), v.c_str());
+	} else if (type == "choice") {
+		s_context->ProcessKeyDown(Rml::Input::KI_RETURN, 0);
+	} else if (mine && is_control(focus)) {
 		activate(name, focus);
-	else
+	} else {
 		press_key(name, top, "Enter");
+	}
 }
 
 class UiHostMenu;
@@ -921,6 +1250,20 @@ public:
 	}
 	void drawMenu() override {}
 
+	// (a screen that pauses the game: the pause menu's way)
+	bool pausesGame() override
+	{
+		Screen *top = top_capturing();
+		return top && top->pause;
+	}
+
+	// (a text field with the focus: the system's text input on - IME too)
+	bool acceptsIME() override
+	{
+		Screen *top = top_capturing();
+		return top && text_focus(*top);
+	}
+
 	bool OnEvent(const SEvent &event) override
 	{
 		if (!s_context)
@@ -944,6 +1287,14 @@ public:
 			}
 			return true;
 		}
+		if (event.EventType == EET_STRING_INPUT_EVENT && event.StringInput.Str) {
+			// (text typed - IME's too: into the text field with the focus)
+			Screen *top = top_capturing();
+			if (top && text_focus(*top))
+				s_context->ProcessTextInput(wide_to_utf8(
+						std::wstring(event.StringInput.Str->c_str())));
+			return true;
+		}
 		if (event.EventType == EET_KEY_INPUT_EVENT) {
 			const SEvent::SKeyInput &k = event.KeyInput;
 			if (!k.PressedDown)
@@ -952,7 +1303,20 @@ public:
 			Screen *top = top_capturing(&name);
 			if (!top)
 				return true;
-			if (k.Key == KEY_ESCAPE) {
+			const KeyPress kp(k);
+			// (a key capture waiting: this key's its new one - Esc, none)
+			if (s_listening && s_listening->GetOwnerDocument() == top->doc) {
+				Rml::Element *el = s_listening;
+				stop_listening();
+				if (k.Key != KEY_ESCAPE && kp) {
+					el->SetAttribute("data-key", kp.sym());
+					set_text(top->doc, el, kp.name());
+					const std::string v = kp.sym();
+					send_event(name, "change", el->GetId(), v.c_str());
+				}
+				return true;
+			}
+			if (k.Key == KEY_ESCAPE || closes(*top, kp)) {
 				send_event(name, "close_request");
 				return true;
 			}
@@ -960,16 +1324,43 @@ public:
 				press_enter(name, *top);
 				return true;
 			}
+			const int mods = (k.Control ? Rml::Input::KM_CTRL : 0) |
+					(k.Shift ? Rml::Input::KM_SHIFT : 0);
+			Rml::Element *text = text_focus(*top);
 			switch (k.Key) {
 			case KEY_TAB: navigate(*top, Rml::Input::KI_TAB, k.Shift); return true;
 			case KEY_UP: navigate(*top, Rml::Input::KI_UP, false); return true;
 			case KEY_DOWN: navigate(*top, Rml::Input::KI_DOWN, false); return true;
-			case KEY_LEFT: navigate(*top, Rml::Input::KI_LEFT, false); return true;
-			case KEY_RIGHT: navigate(*top, Rml::Input::KI_RIGHT, false); return true;
+			case KEY_LEFT:
+			case KEY_RIGHT:
+				// (in a text field, its cursor)
+				if (text)
+					s_context->ProcessKeyDown(rml_key(k.Key), mods);
+				else
+					navigate(*top, k.Key == KEY_LEFT ? Rml::Input::KI_LEFT : Rml::Input::KI_RIGHT, false);
+				return true;
 			default: break;
 			}
-			if (k.Char > 32)
-				press_key(name, *top, wide_to_utf8(std::wstring(1, k.Char)));
+			if (text) {
+				// (typing: the text comes as text input; editing keys, here)
+				const Rml::Input::KeyIdentifier ki = rml_key(k.Key);
+				const bool letter = ki == Rml::Input::KI_A || ki == Rml::Input::KI_C ||
+						ki == Rml::Input::KI_V || ki == Rml::Input::KI_X || ki == Rml::Input::KI_Z;
+				if (ki != Rml::Input::KI_UNKNOWN && (!letter || k.Control))
+					s_context->ProcessKeyDown(ki, mods);
+				return true;
+			}
+			if (k.Char > 32 && press_key(name, *top, wide_to_utf8(std::wstring(1, k.Char))))
+				return true;
+			// (a key it has no use for: the server's, if it wants them)
+			if (top->pass_keys && kp) {
+				Json::Value extra;
+				extra["key"] = kp.sym();
+				if (k.Char > 32)
+					extra["char"] = wide_to_utf8(std::wstring(1, k.Char));
+				const std::string label = kp.name();
+				send_event(name, "key", "", label.c_str(), &extra);
+			}
 			return true;
 		}
 		return false;
@@ -996,6 +1387,8 @@ public:
 		case GamepadButton::DPAD_RIGHT: navigate(*top, Rml::Input::KI_RIGHT, false); break;
 		case GamepadButton::SOUTH: press_enter(name, *top); break;
 		case GamepadButton::EAST: send_event(name, "close_request"); break;
+		case GamepadButton::LEFT_SHOULDER: step_tabs(name, *top, -1); break;
+		case GamepadButton::RIGHT_SHOULDER: step_tabs(name, *top, 1); break;
 		default: break;
 		}
 		return true;
@@ -1059,6 +1452,7 @@ void receive(Client *client, const std::string &json)
 		errorstream << "[nhv_ui] a message that can't be read: " << errors << std::endl;
 		return;
 	}
+	s_applying = true;
 	for (const Json::Value &op : msg["ops"]) {
 		const std::string kind = op["op"].asString();
 		if (kind == "open")
@@ -1072,6 +1466,10 @@ void receive(Client *client, const std::string &json)
 		else
 			warningstream << "[nhv_ui] unknown operation: " << kind << std::endl;
 	}
+	// (what they changed laid out now: its changes, if RmlUi sends any, not
+	// the player's)
+	s_context->Update();
+	s_applying = false;
 	update_host();
 }
 
