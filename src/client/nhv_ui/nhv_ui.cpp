@@ -714,6 +714,26 @@ struct Fading {
 };
 static std::vector<Fading> s_fading;
 
+// (nhv_ui_profile: frames measured, their time, the longest; a screen
+// just opened, its first frame to report)
+static u32 s_profile_frames = 0;
+static u64 s_profile_us = 0, s_profile_max = 0;
+static std::string s_profile_opened;
+
+// (measuring it - nhv_ui_profile: each frame's cost, a screen's opening)
+static bool profiling()
+{
+	return g_settings->getBool("nhv_ui_profile");
+}
+
+static size_t count_elements(Rml::Element *el)
+{
+	size_t n = 1;
+	for (int i = 0; i < el->GetNumChildren(); i++)
+		n += count_elements(el->GetChild(i));
+	return n;
+}
+
 static void close_screen(const std::string &name, double fade_out = 0)
 {
 	auto it = s_screens.find(name);
@@ -736,6 +756,7 @@ static void op_open(const Json::Value &op)
 	const std::string name = op["screen"].asString();
 	if (name.empty())
 		return;
+	const u64 t0 = porting::getTimeUs();
 	close_screen(name);
 	Rml::ElementDocument *doc = s_context->LoadDocumentFromMemory(
 			"<rml><head></head><body></body></rml>", "nhv_screen");
@@ -766,6 +787,14 @@ static void op_open(const Json::Value &op)
 		const Rml::Property clear(0.0f, Rml::Unit::NUMBER);
 		doc->Animate("opacity", Rml::Property(1.0f, Rml::Unit::NUMBER),
 				(float)op["fade_in"].asDouble(), Rml::Tween{}, 1, true, 0.0f, &clear);
+	}
+	if (profiling()) {
+		// (laid out now, to count that in: drawn at the next frame)
+		s_context->Update();
+		const u64 t1 = porting::getTimeUs();
+		actionstream << "[nhv_ui] opened " << name << ": " << count_elements(doc)
+				<< " elements, built and laid out in " << (t1 - t0) / 1000.0 << " ms" << std::endl;
+		s_profile_opened = name;
 	}
 }
 
@@ -844,6 +873,31 @@ static Screen *top_capturing(std::string *name = nullptr)
 	return top;
 }
 
+// moving between a screen's controls (Tab, the arrows, the d-pad): RmlUi's
+// own - the first press goes to the first control
+static void navigate(Screen &top, Rml::Input::KeyIdentifier key, bool shift)
+{
+	Rml::Element *focus = s_context->GetFocusElement();
+	const bool inside = focus && focus != top.doc && focus->GetOwnerDocument() == top.doc;
+	if (!inside) {
+		top.doc->Focus();
+		key = Rml::Input::KI_TAB;
+		shift = false;
+	}
+	s_context->ProcessKeyDown(key, shift ? Rml::Input::KM_SHIFT : 0);
+}
+
+// Enter (or a controller's A): the control with the focus, else the
+// screen's own Enter
+static void press_enter(const std::string &name, Screen &top)
+{
+	Rml::Element *focus = s_context->GetFocusElement();
+	if (focus && is_control(focus) && focus->GetOwnerDocument() == top.doc)
+		activate(name, focus);
+	else
+		press_key(name, top, "Enter");
+}
+
 class UiHostMenu;
 static UiHostMenu *s_host_menu = nullptr;
 
@@ -903,18 +957,48 @@ public:
 				return true;
 			}
 			if (k.Key == KEY_RETURN) {
-				Rml::Element *focus = s_context->GetFocusElement();
-				if (focus && is_control(focus) && focus->GetOwnerDocument() == top->doc)
-					activate(name, focus);
-				else
-					press_key(name, *top, "Enter");
+				press_enter(name, *top);
 				return true;
+			}
+			switch (k.Key) {
+			case KEY_TAB: navigate(*top, Rml::Input::KI_TAB, k.Shift); return true;
+			case KEY_UP: navigate(*top, Rml::Input::KI_UP, false); return true;
+			case KEY_DOWN: navigate(*top, Rml::Input::KI_DOWN, false); return true;
+			case KEY_LEFT: navigate(*top, Rml::Input::KI_LEFT, false); return true;
+			case KEY_RIGHT: navigate(*top, Rml::Input::KI_RIGHT, false); return true;
+			default: break;
 			}
 			if (k.Char > 32)
 				press_key(name, *top, wide_to_utf8(std::wstring(1, k.Char)));
 			return true;
 		}
 		return false;
+	}
+
+	// a controller: the d-pad moves, A is Enter, B is Esc (before anything
+	// else sees it)
+	bool preprocessEvent(const SEvent &event) override
+	{
+		if (GUIModalMenu::preprocessEvent(event))
+			return true;
+		if (event.EventType != EET_GAMEPAD_BUTTON_EVENT || !s_context)
+			return false;
+		if (!event.GamepadButtonEvent.PressedDown)
+			return true;
+		std::string name;
+		Screen *top = top_capturing(&name);
+		if (!top)
+			return true;
+		switch (event.GamepadButtonEvent.Button) {
+		case GamepadButton::DPAD_UP: navigate(*top, Rml::Input::KI_UP, false); break;
+		case GamepadButton::DPAD_DOWN: navigate(*top, Rml::Input::KI_DOWN, false); break;
+		case GamepadButton::DPAD_LEFT: navigate(*top, Rml::Input::KI_LEFT, false); break;
+		case GamepadButton::DPAD_RIGHT: navigate(*top, Rml::Input::KI_RIGHT, false); break;
+		case GamepadButton::SOUTH: press_enter(name, *top); break;
+		case GamepadButton::EAST: send_event(name, "close_request"); break;
+		default: break;
+		}
+		return true;
 	}
 
 protected:
@@ -1035,15 +1119,37 @@ void draw(Client *client)
 	const Rml::Vector2i dims(size.Width, size.Height);
 	if (s_context->GetDimensions() != dims)
 		s_context->SetDimensions(dims);
+	const u64 t0 = porting::getTimeUs();
 	s_render.begin(driver, client->tsrc());
 	s_context->Update();
 	s_context->Render();
 	s_render.end();
+	if (profiling()) {
+		const u64 us = porting::getTimeUs() - t0;
+		if (!s_profile_opened.empty()) {
+			actionstream << "[nhv_ui] " << s_profile_opened << ": its first frame (all screens) "
+					<< us / 1000.0 << " ms" << std::endl;
+			s_profile_opened.clear();
+		}
+		s_profile_us += us;
+		s_profile_max = std::max(s_profile_max, us);
+		if (++s_profile_frames == 300) {
+			actionstream << "[nhv_ui] 300 frames, " << s_context->GetNumDocuments() << " documents: "
+					<< s_profile_us / 300.0 / 1000.0 << " ms a frame, at most "
+					<< s_profile_max / 1000.0 << " ms" << std::endl;
+			s_profile_frames = 0;
+			s_profile_us = s_profile_max = 0;
+		}
+	}
 
-	// (for checking it: a screenshot this many frames in - nhv_ui_test_shot)
+	// (for checking it: a screenshot this many frames in - nhv_ui_test_shot;
+	// done, it's set back to 0: a test sets 1 again for another, at once)
 	const u32 shot = g_settings->getU32("nhv_ui_test_shot");
-	if (shot > 0 && ++s_frames == shot)
+	if (shot > 0 && ++s_frames >= shot) {
 		client->requestScreenshot();
+		g_settings->set("nhv_ui_test_shot", "0");
+		s_frames = 0;
+	}
 }
 
 void shutdown()

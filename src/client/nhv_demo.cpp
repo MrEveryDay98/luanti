@@ -116,6 +116,10 @@ static std::string value(const Info &info, const std::string &key)
 
 static std::string demo_dir()
 {
+	// (somewhere else, if set: e.g. a test's)
+	const std::string dir = g_settings->get("nhv_demo_dir");
+	if (!dir.empty())
+		return dir;
 	return porting::path_user + DIR_DELIM + "demos";
 }
 
