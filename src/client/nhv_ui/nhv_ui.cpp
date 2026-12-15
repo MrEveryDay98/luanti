@@ -935,7 +935,12 @@ static void update_host()
 		s_host_menu = new UiHostMenu(env);
 		s_host_menu->drop(); // (its parent keeps it)
 	} else if (!want && s_host_menu) {
-		s_host_menu->quitMenu(); // (deletes it: the destructor forgets it)
+		// (forgotten now, not by the destructor: the GUI may hold on to it a
+		// while longer - it had the focus - and a screen opened straight
+		// after, e.g. NetHack's next menu, needs a host of its own)
+		UiHostMenu *host = s_host_menu;
+		s_host_menu = nullptr;
+		host->quitMenu();
 	}
 }
 
