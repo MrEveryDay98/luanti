@@ -75,6 +75,7 @@ static Rml::String glyph_page_name(video::ITexture *tex)
 struct Geometry {
 	std::vector<video::S3DVertex> vertices;
 	std::vector<u32> indices;
+	f32 x0 = 0, y0 = 0, x1 = 0, y1 = 0; // (its bounds: what's out of sight, not drawn)
 };
 
 class RenderIrr : public Rml::RenderInterface
@@ -104,6 +105,16 @@ public:
 			g->vertices.emplace_back(v.position.x, v.position.y, 0.0f, 0.0f, 0.0f, 1.0f,
 					straight(v.colour), v.tex_coord.x, v.tex_coord.y);
 		g->indices.assign(indices.begin(), indices.end());
+		if (!g->vertices.empty()) {
+			g->x0 = g->x1 = g->vertices[0].Pos.X;
+			g->y0 = g->y1 = g->vertices[0].Pos.Y;
+			for (const video::S3DVertex &v : g->vertices) {
+				g->x0 = std::min(g->x0, v.Pos.X);
+				g->x1 = std::max(g->x1, v.Pos.X);
+				g->y0 = std::min(g->y0, v.Pos.Y);
+				g->y1 = std::max(g->y1, v.Pos.Y);
+			}
+		}
 		// (Irrlicht's 2D drawing culls back faces - its own material, not
 		// ours - and RmlUi winds either way: every triangle turned to face
 		// the screen, clockwise as the screen's y runs down)
@@ -126,6 +137,17 @@ public:
 			return;
 		// (moved by whole pixels only: pixel art stays on the pixel grid)
 		const f32 tx = std::round(translation.x), ty = std::round(translation.y);
+		// (wholly out of sight - scrolled out of its box, off the screen: not
+		// drawn; a long list's rows cost nothing there)
+		const f32 x0 = g->x0 + tx, y0 = g->y0 + ty, x1 = g->x1 + tx, y1 = g->y1 + ty;
+		if (m_scissor_on) {
+			if (x1 <= m_scissor.Left() || y1 <= m_scissor.Top() ||
+					x0 >= m_scissor.Left() + m_scissor.Width() || y0 >= m_scissor.Top() + m_scissor.Height())
+				return;
+		}
+		const core::dimension2du screen = m_driver->getCurrentRenderTargetSize();
+		if (x1 <= 0 || y1 <= 0 || x0 >= (f32)screen.Width || y0 >= (f32)screen.Height)
+			return;
 		m_scratch = g->vertices;
 		for (video::S3DVertex &v : m_scratch) {
 			v.Pos.X += tx;
@@ -859,7 +881,98 @@ static void set_text(Rml::ElementDocument *doc, Rml::Element *el, const std::str
 	el->AppendChild(doc->CreateTextNode(text));
 }
 
-static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, int depth = 0)
+// A long list's rows: the first ROWS_AT_ONCE made with it, the rest
+// ROWS_A_FRAME a frame after (a 100-item menu opens at once; what's below
+// its fold comes in before it's scrolled to) - made at once all the same
+// if they're needed (a key, a patch, for one of them).
+static const Json::ArrayIndex ROWS_AT_ONCE = 32, ROWS_A_FRAME = 32;
+struct Pending {
+	Rml::ObserverPtr<Rml::Element> parent; // (gone with it: forgotten)
+	Json::Value children;
+	Json::ArrayIndex next = 0;
+	int depth = 0;
+};
+static std::vector<Pending> s_pending;
+
+static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, int depth = 0);
+static void lay_grid(Rml::Element *el);
+
+// children, the first of them now (all: no limit) - the rest later
+static void add_children(Rml::ElementDocument *doc, Rml::Element *el, const Json::Value &children,
+		int depth, Json::ArrayIndex limit)
+{
+	const Json::ArrayIndex n = children.size();
+	const Json::ArrayIndex now = std::min(n, limit);
+	for (Json::ArrayIndex i = 0; i < now; i++) {
+		if (Rml::ElementPtr c = build(doc, children[i], depth))
+			el->AppendChild(std::move(c));
+	}
+	if (now < n) {
+		Pending p;
+		p.parent = el->GetObserverPtr();
+		p.children = children;
+		p.next = now;
+		p.depth = depth;
+		s_pending.push_back(std::move(p));
+	}
+}
+
+// the rows still to make: up to so many of each list's (0: all), in a
+// document (null: any)
+static bool pending_in(Rml::ElementDocument *only)
+{
+	for (const Pending &p : s_pending) {
+		Rml::Element *el = p.parent.get();
+		if (el && (!only || el->GetOwnerDocument() == only))
+			return true;
+	}
+	return false;
+}
+
+static void make_pending(Json::ArrayIndex rows, Rml::ElementDocument *only = nullptr)
+{
+	do {
+		// (taken out while they're made: making rows may add lists of
+		// their own - kept after these, in order)
+		std::vector<Pending> work, keep;
+		work.swap(s_pending);
+		for (Pending &p : work) {
+			Rml::Element *el = p.parent.get();
+			if (!el)
+				continue;
+			if (only && el->GetOwnerDocument() != only) {
+				keep.push_back(std::move(p));
+				continue;
+			}
+			Rml::ElementDocument *doc = el->GetOwnerDocument();
+			const Json::ArrayIndex end = rows ? std::min(p.children.size(), p.next + rows) : p.children.size();
+			for (; p.next < end; p.next++) {
+				if (Rml::ElementPtr c = build(doc, p.children[p.next], p.depth))
+					el->AppendChild(std::move(c));
+			}
+			if (el->GetAttribute<Rml::String>("data-type", "") == "grid")
+				lay_grid(el);
+			if (p.next < p.children.size())
+				keep.push_back(std::move(p));
+		}
+		for (Pending &p : s_pending)
+			keep.push_back(std::move(p));
+		s_pending.swap(keep);
+	} while (rows == 0 && pending_in(only)); // (all: theirs too)
+}
+
+// an element by id, made first if it's one still to come
+static Rml::Element *find(Rml::ElementDocument *doc, const std::string &id)
+{
+	Rml::Element *el = doc->GetElementById(id);
+	if (!el && !s_pending.empty()) {
+		make_pending(0, doc);
+		el = doc->GetElementById(id);
+	}
+	return el;
+}
+
+static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, int depth)
 {
 	if (!n.isObject() || depth > 64)
 		return nullptr;
@@ -943,10 +1056,7 @@ static Rml::ElementPtr build(Rml::ElementDocument *doc, const Json::Value &n, in
 		el->AppendChild(std::move(pages));
 		select_tab(el.get(), 1);
 	} else if (n["children"].isArray()) {
-		for (const Json::Value &child : n["children"]) {
-			if (Rml::ElementPtr c = build(doc, child, depth + 1))
-				el->AppendChild(std::move(c));
-		}
+		add_children(doc, el.get(), n["children"], depth + 1, ROWS_AT_ONCE);
 	}
 	if (type == "grid")
 		lay_grid(el.get());
@@ -1066,7 +1176,7 @@ static void op_patch(const Json::Value &op)
 		return;
 	Screen &s = it->second;
 	s.rev = op["rev"].asInt64();
-	Rml::Element *el = s.doc->GetElementById(op["id"].asString());
+	Rml::Element *el = find(s.doc, op["id"].asString());
 	if (!el)
 		return;
 	if (op["text"].isString())
@@ -1081,12 +1191,14 @@ static void op_patch(const Json::Value &op)
 	set_looks(el, op);
 	const std::string type = el->GetAttribute<Rml::String>("data-type", "");
 	if (op["children"].isArray() && type != "tabs") {
+		// (what was still to come of its old children: not any more)
+		for (Pending &p : s_pending) {
+			if (p.parent.get() == el)
+				p.parent = Rml::ObserverPtr<Rml::Element>();
+		}
 		while (el->GetNumChildren() > 0)
 			el->RemoveChild(el->GetFirstChild());
-		for (const Json::Value &child : op["children"]) {
-			if (Rml::ElementPtr c = build(s.doc, child))
-				el->AppendChild(std::move(c));
-		}
+		add_children(s.doc, el, op["children"], 1, ROWS_AT_ONCE);
 		if (type == "grid")
 			lay_grid(el);
 	}
@@ -1118,7 +1230,7 @@ static bool press_key(const std::string &name, Screen &s, const std::string &key
 	auto it = s.keys.find(key);
 	if (it == s.keys.end())
 		return false;
-	if (Rml::Element *el = s.doc->GetElementById(it->second))
+	if (Rml::Element *el = find(s.doc, it->second))
 		activate(name, el);
 	else
 		send_event(name, "click", it->second);
@@ -1198,6 +1310,7 @@ static Screen *top_capturing(std::string *name = nullptr)
 // own - the first press goes to the first control
 static void navigate(Screen &top, Rml::Input::KeyIdentifier key, bool shift)
 {
+	make_pending(0, top.doc);
 	Rml::Element *focus = s_context->GetFocusElement();
 	const bool inside = focus && focus != top.doc && focus->GetOwnerDocument() == top.doc;
 	if (!inside) {
@@ -1518,6 +1631,11 @@ void draw(Client *client)
 	if (s_context->GetDimensions() != dims)
 		s_context->SetDimensions(dims);
 	const u64 t0 = porting::getTimeUs();
+	if (!s_pending.empty()) {
+		s_applying = true; // (made by the server's tree, not the player)
+		make_pending(ROWS_A_FRAME);
+		s_applying = false;
+	}
 	s_render.begin(driver, client->tsrc());
 	s_context->Update();
 	s_context->Render();
@@ -1555,6 +1673,7 @@ void shutdown()
 	if (!s_started)
 		return;
 	s_test_doc = nullptr;
+	s_pending.clear();
 	s_screens.clear();
 	s_fading.clear();
 	s_sheet.reset();
