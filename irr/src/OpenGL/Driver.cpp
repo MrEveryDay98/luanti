@@ -691,6 +691,20 @@ void COpenGL3DriverBase::drawVertexPrimitiveList(const void *vertices, u32 verte
 	drawGeneric(vertices, indexList, primitiveCount, vType, pType, iType);
 }
 
+// VoxHack: a lasting clip rectangle (as draw2DImage's clipRect, which
+// turns it off after)
+void COpenGL3DriverBase::nhvSetScissor(const core::rect<s32> *rect)
+{
+	if (!rect) {
+		GL.Disable(GL_SCISSOR_TEST);
+		return;
+	}
+	const core::dimension2d<u32> &rts = getCurrentRenderTargetSize();
+	GL.Enable(GL_SCISSOR_TEST);
+	GL.Scissor(rect->UpperLeftCorner.X, (s32)rts.Height - rect->LowerRightCorner.Y,
+			std::max(rect->getWidth(), 0), std::max(rect->getHeight(), 0));
+}
+
 //! draws a vertex primitive list in 2d
 void COpenGL3DriverBase::draw2DVertexPrimitiveList(const void *vertices, u32 vertexCount,
 		const void *indexList, u32 primitiveCount,

@@ -737,6 +737,7 @@ if(BUILD_CLIENT)
 		${LUA_BIT_LIBRARY}
 		lstrpack
 		sha256
+		rmlui_core
 		${FREETYPE_LIBRARY}
 		${PLATFORM_LIBS}
 		# on Android, Luanti depends on SDL2 directly

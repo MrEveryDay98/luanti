@@ -297,6 +297,11 @@ endif()
 
 add_subdirectory(lib/tiniergltf)
 
+# VoxHack: RmlUi's core, for VoxHack's own menus (src/client/nhv_ui)
+if(BUILD_CLIENT)
+	add_subdirectory(lib/rmlui)
+endif()
+
 # Builtin
 add_subdirectory(builtin)
 

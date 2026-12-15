@@ -17,6 +17,7 @@
 #include <IGUIEnvironment.h>
 #include "gui/guiFormSpecMenu.h"
 #include "gui/mainmenumanager.h"
+#include "client/nhv_ui/nhv_ui.h"
 
 /// Draw3D pipeline step
 void Draw3D::run(PipelineContext &context)
@@ -82,6 +83,9 @@ void DrawHUD::run(PipelineContext &context)
 	auto *top = dynamic_cast<GUIFormSpecMenu *>(g_menumgr.tryGetTopMenu());
 	if (!(top && top->doPause))
 		context.hud->drawLuaElements(context.client->getCamera()->getOffset(), !context.show_hud, true);
+
+	// VoxHack: its own menus (RmlUi), over all of it
+	nhv_ui::draw(context.client);
 }
 
 

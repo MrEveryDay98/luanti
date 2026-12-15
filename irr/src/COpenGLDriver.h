@@ -102,6 +102,9 @@ public:
 			E_VERTEX_TYPE vType, scene::E_PRIMITIVE_TYPE pType, E_INDEX_TYPE iType) override;
 
 	//! draws a vertex primitive list in 2d
+	//! VoxHack: a lasting clip rectangle (IVideoDriver)
+	void nhvSetScissor(const core::rect<s32> *rect) override;
+
 	virtual void draw2DVertexPrimitiveList(const void *vertices, u32 vertexCount,
 			const void *indexList, u32 primitiveCount,
 			E_VERTEX_TYPE vType, scene::E_PRIMITIVE_TYPE pType, E_INDEX_TYPE iType) override;

@@ -168,6 +168,8 @@ void set_default_settings()
 	settings->setDefault("nhv_texel_steps", "8"); // VoxHack: its steps of light
 	settings->setDefault("nhv_texel_half", "false"); // VoxHack: and at half the textures' resolution
 	settings->setDefault("nhv_ambient_occlusion", "false"); // VoxHack: blocks' corners darkened where they meet
+	settings->setDefault("nhv_ui_test", "false"); // VoxHack: its menus' test panel (client/nhv_ui)
+	settings->setDefault("nhv_ui_test_shot", "0"); // VoxHack: a screenshot this many frames into it (0: none)
 	settings->setDefault("nhv_send_all_directions", "false"); // VoxHack: send blocks behind the camera too (server/clientiface.cpp)
 	settings->setDefault("nhv_sky", ""); // NetHack Voxel: the Quake-style sky shown now (set by the game)
 	settings->setDefault("keymap_nhv_enhance", "SYSTEM_SCANCODE_10"); // KEY_KEY_G (NetHack Voxel: enhance skills)

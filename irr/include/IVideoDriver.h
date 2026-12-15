@@ -1079,6 +1079,12 @@ public:
 	*/
 	virtual SMaterial &getMaterial2D() = 0;
 
+	//! VoxHack: clip what's drawn after this to a rectangle of the render
+	//! target (its pixels, from the top left), until it's called again; null:
+	//! no clipping. For VoxHack's menus (nhv_ui), which clip whole runs of
+	//! draws. Other drawing that clips (draw2DImage's clipRect) turns it off.
+	virtual void nhvSetScissor(const core::rect<s32> *rect) {}
+
 	//! Enable the 2d override material
 	/** \param enable Flag which tells whether the material shall be
 	enabled or disabled. */

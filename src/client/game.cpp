@@ -8,6 +8,7 @@
 #include <csignal>
 #include "client/gameui.h"
 #include "client/nhv_rt_client.h"
+#include "client/nhv_ui/nhv_ui.h"
 #include "client/inputhandler.h"
 #include "client/texturepaths.h"
 #include "client/keys.h"
@@ -852,6 +853,7 @@ void Game::run()
 void Game::shutdown()
 {
 	nhv_demo::play_end(); // (VoxHack: the settings a demo changed put back)
+	nhv_ui::shutdown(); // (VoxHack: its menus, while the driver's still here)
 	// Delete text and menus first
 	m_game_ui->clearText();
 	m_game_formspec.reset();
