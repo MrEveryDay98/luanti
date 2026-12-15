@@ -345,11 +345,48 @@ vec3 nhvSquareLit(vec3 light, vec3 wpos, vec3 normal)
 	return vec3(min(nhvDecodeLight(level / 14.0) * nhvFaceShade(normal) * 1.04, 1.0));
 }
 
+// VoxHack: light style (the setting nhv_light_style; game.cpp) - light as
+// pixel art: x on; y grain in the dark (per texture pixel, flickering 12
+// times a second); z colour lost in the dark; w the steps' curve (1 even,
+// more: finer steps in the dark, so shadows fade in many small steps, not a
+// few big ones). On, light is per texture pixel and dithered whatever
+// "Light on surfaces" is.
+uniform vec4 nhvLightStyle;
+float nhvDark = 0.0; // (how dark the last light worked out was: nhvStyleColour)
+float nhvHash(vec3 p)
+{
+	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+// the light level l (0..1) in steps (bands, the dither's threshold), on
+// the curve, with the grain (texel: the texture pixel; wc: where it is)
+float nhvStyleLevel(float l, float bands, float threshold, vec2 texel, vec3 wc)
+{
+	float w = max(nhvLightStyle.w, 1.0);
+	float q = pow(l, 1.0 / w);
+	nhvDark = 1.0 - smoothstep(0.0, 0.8, q);
+	vec3 cell = floor(wc / 10.0 + 0.5);
+	float frame = mod(floor(animationTimer * 1200.0), 64.0);
+	float g = nhvHash(vec3(texel.x + cell.x * 31.0 + cell.y * 17.0, texel.y + cell.z * 31.0, frame));
+	q += (g - 0.5) * nhvLightStyle.y * nhvDark;
+	q = max(floor(q * bands + threshold), 1.0) / bands;
+	return pow(q, w);
+}
+// the colour lit: greyer the darker its light
+vec3 nhvStyleColour(vec3 c)
+{
+	if (nhvLightStyle.x < 0.5)
+		return c;
+	float y = dot(c, vec3(0.299, 0.587, 0.114));
+	return mix(c, vec3(y), nhvLightStyle.z * nhvDark);
+}
+
 vec3 nhvTexelLit(vec3 light, vec2 uv, vec2 texsize, vec3 wpos, vec3 normal)
 {
 	if (nhvSquare > 0.5)
 		return nhvBandedLight(nhvSquareLit(light, wpos, normal));
-	if (nhvTexelLight <= 0.0)
+	if (nhvTexelLight <= 0.0 && nhvLightStyle.x < 0.5)
 		return nhvBandedLight(max(light, nhvLitBy(wpos, normal)));
 	// (the light at the pixel's middle: across a face it changes evenly,
 	// so from here by its change over the texture - the screen's
@@ -370,9 +407,14 @@ vec3 nhvTexelLit(vec3 light, vec2 uv, vec2 texsize, vec3 wpos, vec3 normal)
 	// (always in steps - the shading is this alone - as many as set)
 	float bands = max(nhvTexelSteps, 1.0);
 	float l = max(lc.r, max(lc.g, lc.b));
-	if (l <= 0.001)
+	if (l <= 0.001) {
+		nhvDark = 1.0;
 		return lc;
-	float threshold = nhvTexelLight > 1.5 ? nhvTexelThreshold(floor(t)) : 0.5;
+	}
+	bool style = nhvLightStyle.x > 0.5;
+	float threshold = nhvTexelLight > 1.5 || style ? nhvTexelThreshold(floor(t)) : 0.5;
+	if (style)
+		return lc * nhvStyleLevel(l, bands, threshold, floor(t), wc) / l;
 	return lc * (max(floor(l * bands + threshold), 1.0) / bands) / l;
 }
 
@@ -800,6 +842,7 @@ void main(void)
 	vec2 nhv_texsize = vec2(textureSize(baseTexture, 0));
 #endif
 	vec4 col = vec4(base.rgb * nhvTexelLit(varColor.rgb, uv, nhv_texsize, worldPosition, vNormal), 1.0);
+	col.rgb = nhvStyleColour(col.rgb);
 
 #ifdef ENABLE_DYNAMIC_SHADOWS
 	// Fragment normal, can differ from vNormal which is derived from vertex normals.

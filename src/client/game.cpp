@@ -176,6 +176,10 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
 	CachedPixelShaderSetting<float> m_nhv_rt_pixel{"nhvRaytrace"};
 	// square light: 0 off, 1 block by block (nhv_square_light)
 	CachedPixelShaderSetting<float> m_nhv_square_pixel{"nhvSquare"};
+	// (VoxHack light style, nhv_light_style: on, grain, colour lost in the
+	// dark, the steps' curve - the shaders' nhvLightStyle)
+	CachedPixelShaderSetting<float, 4> m_nhv_light_style_pixel{"nhvLightStyle"};
+	float m_nhv_light_style[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 	// (the blocks' texture there: raytraced or square light)
 	CachedPixelShaderSetting<float> m_nhv_grid_pixel{"nhvGrid"};
 	float m_nhv_square = 0.0f;
@@ -293,6 +297,17 @@ public:
 				m_nhv_texel_scale = g_settings->getBool("nhv_texel_half") ? 0.5f : 1.0f;
 				const std::string square = g_settings->get("nhv_square_light");
 				m_nhv_square = square.empty() || square == "off" ? 0.0f : 1.0f;
+				// (light style: subtle, bold, eerie - their grain, colour lost
+				// and curve; anything else off)
+				const std::string style = g_settings->get("nhv_light_style");
+				const float styles[3][4] = {
+					{1.0f, 0.06f, 0.35f, 1.8f}, // subtle
+					{1.0f, 0.12f, 0.60f, 2.2f}, // bold
+					{1.0f, 0.20f, 0.90f, 2.8f}, // eerie
+				};
+				int si = style == "subtle" ? 0 : style == "bold" ? 1 : style == "eerie" ? 2 : -1;
+				for (int i = 0; i < 4; i++)
+					m_nhv_light_style[i] = si < 0 ? (i == 3 ? 1.0f : 0.0f) : styles[si][i];
 			}
 			m_nhv_retro_pixel.set(m_nhv_retro, services);
 			m_nhv_rsky_hor_a.set(g_nhv_retro_sky.hor_a, services);
@@ -304,6 +319,7 @@ public:
 			m_nhv_texel_steps_pixel.set(&m_nhv_texel_steps, services);
 			m_nhv_texel_scale_pixel.set(&m_nhv_texel_scale, services);
 			m_nhv_square_pixel.set(&m_nhv_square, services);
+			m_nhv_light_style_pixel.set(m_nhv_light_style, services);
 			// (full brightness, or wizard mode's partial: unlit colours mixed in)
 			float fullbright = (f & HUD_FLAG_NHV_FULLBRIGHT) ? 1.0f : m_nhv_brightness;
 			m_nhv_fullbright_pixel.set(&fullbright, services);
