@@ -71,6 +71,7 @@ struct NhvSkyUniforms {
 	f32 layer[2][4] = {{0, 0, 3, 0}, {0, 0, 3, 0}};
 	f32 tint[2][4] = {{1, 1, 1, 0}, {1, 1, 1, 0}};
 	f32 gen[2][4] = {{0, 0.5, 0.15, 4}, {0, 0.5, 0.15, 4}};
+	f32 oct[6][4] = {}; // (each octave's scroll: xy the back layer's, zw the front's)
 	f32 shade[2][4] = {{0.4f, 0.4f, 0.45f, 1}, {0.4f, 0.4f, 0.45f, 1}};
 	f32 horizon[4] = {0, 0, 0, 0};
 	f32 misc[4] = {0, 1, 0, 0};
@@ -82,6 +83,7 @@ class NhvSkyUniformSetter : public IShaderUniformSetter {
 	CachedPixelShaderSetting<f32, 4> m_layer0{"nhvSkyLayer0"}, m_layer1{"nhvSkyLayer1"};
 	CachedPixelShaderSetting<f32, 4> m_tint0{"nhvSkyTint0"}, m_tint1{"nhvSkyTint1"};
 	CachedPixelShaderSetting<f32, 4> m_gen0{"nhvSkyGen0"}, m_gen1{"nhvSkyGen1"};
+	CachedPixelShaderSetting<f32, 24> m_oct{"nhvSkyOct"};
 	CachedPixelShaderSetting<f32, 4> m_shade0{"nhvSkyShade0"}, m_shade1{"nhvSkyShade1"};
 	CachedPixelShaderSetting<f32, 4> m_horizon{"nhvSkyHorizon"};
 	CachedPixelShaderSetting<f32, 4> m_misc{"nhvSkyMisc"};
@@ -96,6 +98,7 @@ public:
 		m_tint1.set(g_nhv_sky.tint[1], services);
 		m_gen0.set(g_nhv_sky.gen[0], services);
 		m_gen1.set(g_nhv_sky.gen[1], services);
+		m_oct.set(&g_nhv_sky.oct[0][0], services);
 		m_shade0.set(g_nhv_sky.shade[0], services);
 		m_shade1.set(g_nhv_sky.shade[1], services);
 		m_horizon.set(g_nhv_sky.horizon, services);
@@ -254,13 +257,31 @@ void Sky::nhvUpdate()
 void Sky::nhvDraw(video::IVideoDriver *driver)
 {
 	// (scroll offsets worked out here, precisely: a picture repeats, so it
-	// wraps at 1; generated clouds don't, so they wrap rarely)
+	// wraps at 1; generated clouds' octaves each repeat after so many cells
+	// of their own, so each octave's scroll is worked out and wrapped by
+	// itself: no jump, ever. With sharp pixels the scroll is in whole
+	// pixels there, and what's left of one in the layer's own offset)
 	const double t = porting::getTimeMs() / 1000.0;
 	for (int i = 0; i < 2; i++) {
 		const NhvLayer &L = m_nhv_layer[i];
-		const double wrap = L.generated ? 1000.0 : 1.0;
-		g_nhv_sky.layer[i][0] = (f32)std::fmod(t * L.speed_x, wrap);
-		g_nhv_sky.layer[i][1] = (f32)std::fmod(t * L.speed_y, wrap);
+		const double scroll[2] = {t * L.speed_x, t * L.speed_y};
+		for (int a = 0; a < 2; a++) {
+			if (!L.generated) {
+				g_nhv_sky.layer[i][a] = (f32)std::fmod(scroll[a], 1.0);
+				continue;
+			}
+			const double whole = m_nhv_pixels > 0 ?
+					std::floor(scroll[a] * m_nhv_pixels) / m_nhv_pixels : scroll[a];
+			g_nhv_sky.layer[i][a] = (f32)(scroll[a] - whole);
+			// (the shader's noise: 4 cells a repeat, each octave 2.03 times
+			// finer than the last and set off from it, 1024 cells round)
+			const double apart = a == 0 ? 17.1 : 9.7;
+			double off = whole * 4.0;
+			for (int k = 0; k < 6; k++) {
+				g_nhv_sky.oct[k][i * 2 + a] = (f32)(off - std::floor(off / 1024.0) * 1024.0);
+				off = off * 2.03 + apart;
+			}
+		}
 		g_nhv_sky.layer[i][2] = L.scale;
 		g_nhv_sky.layer[i][3] = L.alpha;
 		for (int k = 0; k < 3; k++) {
@@ -336,13 +357,6 @@ void Sky::render()
 	scale.setScale(core::vector3df(viewDistance, viewDistance, viewDistance));
 
 	driver->setTransform(video::ETS_WORLD, translate * scale);
-
-	// NetHack Voxel: the clouds (with a plain sky, all there is; over the
-	// day and night sky, they're drawn last, below)
-	if (m_nhv_on && !IsVisible) {
-		nhvDraw(driver);
-		return;
-	}
 
 	if (m_sunlight_seen) {
 		video::SColorf suncolor_f(1, 1, 0, 1);
@@ -535,7 +549,8 @@ void Sky::render()
 		}
 	}
 
-	// NetHack Voxel: the clouds, over the day and night sky
+	// NetHack Voxel: the clouds, over the day and night sky, or a plain one
+	// and its stars
 	if (m_nhv_on) {
 		driver->setTransform(video::ETS_WORLD, translate * scale);
 		nhvDraw(driver);

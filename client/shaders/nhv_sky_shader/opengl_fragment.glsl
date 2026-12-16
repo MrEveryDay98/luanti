@@ -11,6 +11,10 @@ uniform lowp vec4 nhvSkyTint0;    // rgb colour; a = black is see-through
 uniform lowp vec4 nhvSkyTint1;
 uniform highp vec4 nhvSkyGen0;    // generated?; coverage; softness; detail (octaves)
 uniform highp vec4 nhvSkyGen1;
+// generated clouds: how far each octave of the noise has scrolled (xy the
+// back layer's, zw the front one's), 0..NHV_CELLS - it repeats every so many
+// cells, so going round is seamless however long it's been scrolling
+uniform highp vec4 nhvSkyOct[6];
 uniform lowp vec4 nhvSkyShade0;   // rgb: the clouds' shadowed parts
 uniform lowp vec4 nhvSkyShade1;
 uniform lowp vec4 nhvSkyHorizon;  // rgb; a = how strongly it fades in
@@ -20,8 +24,11 @@ uniform highp vec4 nhvSkyVortex;  // x: twist (radians, in the middle); y: turne
 
 VARYING_ highp vec3 vPos;
 
+#define NHV_CELLS 1024.0 // (sky.cpp's too)
+
 highp float hash(highp vec2 p)
 {
+	p = mod(p, NHV_CELLS);
 	p = fract(p * vec2(123.34, 456.21));
 	p += dot(p, p + 45.32);
 	return fract(p.x * p.y);
@@ -36,15 +43,15 @@ highp float noise(highp vec2 p)
 		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
-highp float fbm(highp vec2 p, float octaves)
+highp float fbm(highp vec2 p, float octaves, bool front)
 {
 	highp float v = 0.0, amp = 0.5, total = 0.0;
 	for (int k = 0; k < 6; k++) {
 		if (float(k) >= octaves)
 			break;
-		v += noise(p) * amp;
+		v += noise(p + (front ? nhvSkyOct[k].zw : nhvSkyOct[k].xy)) * amp;
 		total += amp;
-		p = p * 2.03 + vec2(17.1, 9.7);
+		p *= 2.03;
 		amp *= 0.5;
 	}
 	return v / max(total, 0.001);
@@ -67,13 +74,13 @@ highp vec2 nhvVortex(highp vec2 p)
 }
 
 // one layer: rgb and how much of it there is
-vec4 layer(sampler2D tex, highp vec2 p, highp vec4 L, lowp vec4 tint, highp vec4 gen, lowp vec4 shade)
+vec4 layer(sampler2D tex, highp vec2 p, highp vec4 L, lowp vec4 tint, highp vec4 gen, lowp vec4 shade, bool front)
 {
 	highp vec2 uv = p * L.z + L.xy;
 	if (nhvSkyMisc.x > 0.0)
 		uv = (floor(uv * nhvSkyMisc.x) + 0.5) / nhvSkyMisc.x; // (sharp pixels)
 	if (gen.x > 0.5) {
-		highp float n = fbm(uv * 4.0, gen.w);
+		highp float n = fbm(uv * 4.0, gen.w, front);
 		highp float edge = 1.0 - gen.y;
 		float a = smoothstep(edge, edge + max(gen.z, 0.01), n);
 		// (thicker parts lighter, thin edges in shadow)
@@ -93,8 +100,8 @@ void main(void)
 	// (on the plane: its height is 1, so these are its coordinates)
 	highp vec2 p = nhvVortex(vPos.xz / vPos.y * 0.25);
 
-	vec4 back = layer(texture0, p, nhvSkyLayer0, nhvSkyTint0, nhvSkyGen0, nhvSkyShade0);
-	vec4 front = layer(texture1, p, nhvSkyLayer1, nhvSkyTint1, nhvSkyGen1, nhvSkyShade1);
+	vec4 back = layer(texture0, p, nhvSkyLayer0, nhvSkyTint0, nhvSkyGen0, nhvSkyShade0, false);
+	vec4 front = layer(texture1, p, nhvSkyLayer1, nhvSkyTint1, nhvSkyGen1, nhvSkyShade1, true);
 
 	float a = back.a + front.a * (1.0 - back.a);
 	vec3 col = (back.rgb * back.a * (1.0 - front.a) + front.rgb * front.a) / max(a, 0.001);
