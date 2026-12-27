@@ -282,8 +282,7 @@ int main(int argc, char *argv[])
 		return run_dedicated_server(game_params, cmd_args) ? 0 : 1;
 
 #if CHECK_CLIENT_BUILD()
-	// (VoxHack: Steam, in the Steam build - before the window opens, so its
-	// overlay can draw over it: nhv_steam.h)
+	// (VoxHack: Steam, in the Steam build - its helper program: nhv_steam.h)
 	nhv_steam::init();
 	retval = ClientLauncher().run(game_params, cmd_args) ? 0 : 1;
 	nhv_steam::shutdown();

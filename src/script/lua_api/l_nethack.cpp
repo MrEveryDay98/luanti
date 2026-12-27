@@ -708,7 +708,7 @@ int ModApiNetHack::l_nhv_player_drift(lua_State *L)
 
 // core.nhv_steam(): whether this is the Steam build, Steam running
 // (nhv_steam.h); core.nhv_steam_achieve(api_name): unlock that Steam
-// achievement - true if Steam took it; core.nhv_steam_presence(key, value):
+// achievement - true if passed on; core.nhv_steam_presence(key, value):
 // rich presence (value nil or "": that key cleared; no key: all of it)
 int ModApiNetHack::l_nhv_steam(lua_State *L)
 {
