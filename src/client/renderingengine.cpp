@@ -325,7 +325,7 @@ static gui::IGUIFont *nhv_loading_font(gui::IGUIEnvironment *guienv, u32 size)
 		return nhv_load_font;
 	static gui::SGUITTFace *face = nullptr;
 	if (!face) {
-		std::string path = porting::path_share + DIR_DELIM "games" DIR_DELIM "nethackvoxel"
+		std::string path = porting::path_share + DIR_DELIM "games" DIR_DELIM "voxhack"
 				DIR_DELIM "mods" DIR_DELIM "nhv" DIR_DELIM "fonts" DIR_DELIM "nhv_retro.ttf";
 		face = gui::SGUITTFace::loadFace(path.c_str());
 	}

@@ -1068,7 +1068,7 @@ std::string media_fallback(const std::string &name)
 		indexed = true;
 		std::vector<std::string> files;
 		fs::GetRecursiveSubPaths(porting::path_share + DIR_DELIM + "games" + DIR_DELIM
-				+ "nethackvoxel" + DIR_DELIM + "mods", files, true, ".");
+				+ "voxhack" + DIR_DELIM + "mods", files, true, ".");
 		for (const std::string &p : files) {
 			for (const char *kind : {"textures", "sounds", "models", "media", "fonts"}) {
 				if (p.find(std::string(DIR_DELIM) + kind + DIR_DELIM) != std::string::npos) {

@@ -1331,11 +1331,12 @@ int ModApiNetHack::l_nh_get_rays(lua_State *L)
 }
 
 // The player's own files, kept from version to version (each VoxHack
-// version is unpacked into a folder of its own): %APPDATA%/NetHackVoxel on
+// version is unpacked into a folder of its own): %APPDATA%/VoxHack on
 // Windows, else the user path. core.nh_profile_read(name) -> its text or
 // nil; core.nh_profile_write(name, text) -> true if written. A name is a
 // plain file name (letters, digits, "_", "-", ".").
-static std::string profile_path(lua_State *L)
+// (old: where it was up to v0.22.2, when the folder was NetHackVoxel)
+static std::string profile_path(lua_State *L, bool old = false)
 {
 	std::string name = luaL_checkstring(L, 1);
 	if (name.empty() || name[0] == '.' || name.find_first_not_of(
@@ -1345,18 +1346,26 @@ static std::string profile_path(lua_State *L)
 #ifdef _WIN32
 	const char *appdata = getenv("APPDATA");
 	if (appdata && *appdata)
-		dir = std::string(appdata) + DIR_DELIM "NetHackVoxel";
+		dir = std::string(appdata) + DIR_DELIM + (old ? "NetHackVoxel" : "VoxHack");
 #endif
 	if (dir.empty())
-		dir = porting::path_user + DIR_DELIM "nethackvoxel";
+		dir = porting::path_user + DIR_DELIM + (old ? "nethackvoxel" : "voxhack");
 	return dir + DIR_DELIM + name;
 }
 
 int ModApiNetHack::l_nh_profile_read(lua_State *L)
 {
-	std::string text;
-	if (!fs::ReadFile(profile_path(L), text))
+	std::string text, path = profile_path(L);
+	if (!fs::PathExists(path)) {
+		// (the first start since the folder's name changed: brought over, the
+		// old one left as it is)
+		if (!fs::ReadFile(profile_path(L, true), text))
+			return 0;
+		if (!fs::CreateAllDirs(fs::RemoveLastPathComponent(path)) || !fs::safeWriteToFile(path, text))
+			warningstream << "[nhv] could not write " << path << std::endl;
+	} else if (!fs::ReadFile(path, text)) {
 		return 0;
+	}
 	lua_pushlstring(L, text.data(), text.size());
 	return 1;
 }

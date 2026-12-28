@@ -85,7 +85,7 @@ static const AnimaleseLetters *animaleseLetters()
 	static AnimaleseLetters letters;
 	static std::filesystem::file_time_type loaded_time;
 	static bool tried = false;
-	std::string path = porting::path_share + DIR_DELIM + "games" + DIR_DELIM + "nethackvoxel" + DIR_DELIM
+	std::string path = porting::path_share + DIR_DELIM + "games" + DIR_DELIM + "voxhack" + DIR_DELIM
 			+ "mods" + DIR_DELIM + "nhv_sounds" + DIR_DELIM + "animalese" + DIR_DELIM + "animalese.wav";
 	std::error_code ec;
 	auto t = std::filesystem::last_write_time(path, ec);
