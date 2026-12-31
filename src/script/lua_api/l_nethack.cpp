@@ -8,7 +8,7 @@
 #include "nodedef.h"
 #include "itemgroup.h"
 #include "serverenvironment.h"
-#include "client/sound/sam_voice.h"
+#include "client/sound/voice_synth.h"
 #include "client/hud.h"
 #include "client/nhv_demo.h"
 #include "server.h"
@@ -808,12 +808,12 @@ int ModApiNetHack::l_nhv_near_map(lua_State *L)
 	return 0;
 }
 
-// core.nhv_sam_seconds(name): how long a SAM line ("nhv_sam:...|text", as
-// played: sound/sam_voice.h) takes to say - rendered here, the client
+// core.nhv_voice_seconds(name): how long a spoken line ("nhv_tin:...|text", as
+// played: sound/voice_synth.h) takes to say - rendered here, the client
 // being in this same program - 0 if it can't be said
-int ModApiNetHack::l_nhv_sam_seconds(lua_State *L)
+int ModApiNetHack::l_nhv_voice_seconds(lua_State *L)
 {
-	lua_pushnumber(L, sound::samVoiceSeconds(luaL_checkstring(L, 1)));
+	lua_pushnumber(L, sound::voiceSeconds(luaL_checkstring(L, 1)));
 	return 1;
 }
 
@@ -1714,7 +1714,7 @@ void ModApiNetHack::Initialize(lua_State *L, int top)
 	API_FCT(nhv_demo_play);
 	API_FCT(nhv_demo_recording);
 	API_FCT(nhv_demo_restart);
-	API_FCT(nhv_sam_seconds);
+	API_FCT(nhv_voice_seconds);
 	API_FCT(nhv_map_scroll);
 	API_FCT(nhv_near_map);
 	API_FCT(nhv_hero_light);

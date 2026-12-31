@@ -51,8 +51,8 @@ private:
 	std::unordered_map<std::string, std::shared_ptr<ISoundDataOpen>> m_sound_datas_open;
 	// sound groups
 	std::unordered_map<std::string, std::vector<std::string>> m_sound_groups;
-	// VoxHack: lines SAM spoke lately (sam_voice.h), oldest first
-	std::deque<std::string> m_nhv_sam_recent;
+	// VoxHack: lines spoken lately (voice_synth.h), oldest first
+	std::deque<std::string> m_nhv_voice_recent;
 	// VoxHack: the muffle and reverb of the sound being started (sound_spec.h)
 	f32 m_nhv_next_muffle = 0.0f;
 	f32 m_nhv_next_reverb = 1.0f;

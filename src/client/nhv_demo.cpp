@@ -88,7 +88,7 @@ static const int DEMO_FORMAT = 1, DEMO_OLDEST = 1;
 // the settings the client reads that the game sets as it goes
 static const char *const SETTINGS[] = {
 	"nhv_sky", "nhv_acoustics", "nhv_brightness", "nhv_flat_sprites",
-	"nhv_sam_dict", "nhv_soundfont",
+	"nhv_voice_dict", "nhv_soundfont",
 };
 
 static void put_f32(std::string &s, f32 v)
